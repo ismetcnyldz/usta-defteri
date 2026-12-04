@@ -3380,6 +3380,18 @@ function plateStrict(t){
   while((m=re.exec(s))){const L=m[2].length,D=m[3].length;if((L===1&&D>=4)||(L===2&&D>=3)||(L===3&&D>=2&&D<=4))return m[1]+m[2]+m[3]}
   return '';
 }
+/* Ruhsattaki yakıt yazısını (OCR hataları dahil) sabit değerlere çevirir */
+function fuelNorm(f){
+  const a=String(f||'').toLocaleUpperCase('tr').replace(/İ/g,'I').replace(/[ÍÌ1|!]/g,'I').replace(/0/g,'O').replace(/[^A-Z]/g,'');
+  if(!a)return '';
+  const lpg=/LPG|LP6|IPG/.test(a);
+  if(/ELEKT|ELEC/.test(a))return /BENZ|ENZ|HIBR|HYBR/.test(a)?'HİBRİT':'ELEKTRİK';
+  if(/HIBR|HYBR/.test(a))return 'HİBRİT';
+  if(/D[IL]?Z[EI]L|DIES|MAZOT|DLZEL|OIZEL/.test(a))return 'DİZEL';
+  if(/B?[EA]NZ|NZIN|BENS/.test(a))return lpg?'BENZİN-LPG':'BENZİN';
+  if(lpg)return 'BENZİN-LPG';
+  return '';
+}
 function parseRuhsat(text){
   const trUp=s=>String(s||'').toLocaleUpperCase('tr');
   const ascii=s=>trUp(s).replace(/İ/g,'I').replace(/Ş/g,'S').replace(/Ğ/g,'G').replace(/Ü/g,'U').replace(/Ö/g,'O').replace(/Ç/g,'C');
@@ -3400,10 +3412,11 @@ function parseRuhsat(text){
     parts.push(o.slice(last));val=parts.join(' ').replace(/[()\/:;|]+/g,' ').replace(/^[\s.\-–]+|[\s.\-–]+$/g,'').replace(/\s+/g,' ').trim();
     const labelHit=/\b[A-Z]{3,}/.test(a.replace(LBL,'').trim())===false&&(code||a!==a.replace(LBL,'')); // satır sadece etiket mi
     const isLabel=!!code||(a.replace(LBL,'').replace(/[^A-Z0-9]/g,'').length===0&&a.replace(/[^A-Z]/g,'').length>0);
-    return{code,val,isLabel,o,a};
+    LBL.lastIndex=0;const hasLbl=LBL.test(a);LBL.lastIndex=0;
+    return{code,val,isLabel,hasLbl,o,a};
   });
-  const next=(i,n=1)=>{const out=[];for(let j=i+1;j<rows.length&&out.length<n;j++){if(rows[j].isLabel&&rows[j].code)break;if(rows[j].isLabel)continue;out.push(rows[j].o.trim())}return out.join(' ')};
-  const get=(codes,labels,n=1)=>{for(let i=0;i<rows.length;i++){const r=rows[i];const byCode=r.code&&codes.includes(r.code);const byLbl=!r.code&&labels&&labels.test(r.a)&&r.isLabel;
+  const next=(i,n=1)=>{const out=[];for(let j=i+1;j<rows.length&&out.length<n;j++){if(rows[j].isLabel&&rows[j].code)break;if(rows[j].isLabel)continue;out.push(rows[j].hasLbl?rows[j].val:rows[j].o.trim())}return out.join(' ').trim()};
+  const get=(codes,labels,n=1)=>{for(let i=0;i<rows.length;i++){const r=rows[i];const byCode=r.code&&codes.includes(r.code);const byLbl=!r.code&&labels&&labels.test(r.a)&&(r.isLabel||r.hasLbl);
       if(byCode||byLbl){const v=r.val&&/[A-Z0-9]/.test(ascii(r.val))?r.val:next(i,n);if(v)return v}}return ''};
   const out={};
   const plateRaw=get(['A'],/\bPLAKA/);out.plate=plateStrict(plateRaw)||plateStrict(text)||'';
@@ -3414,13 +3427,14 @@ function parseRuhsat(text){
   const vinOf=s=>{const m=ascii(s).replace(/[\s-]/g,'').match(/[A-HJ-NPR-Z0-9]{17}/g)||[];return m.find(v=>/\d/.test(v)&&/[A-Z]/.test(v))||''};
   out.vin=vinOf(get(['E'],/\bSAS[EI]\b|\bSAS[EI] NO/));if(!out.vin){for(const l of raw){const v=vinOf(l);if(v&&/^[A-Z]/.test(v)){out.vin=v;break}}}
   const eng=get(['P.5'],/\bMOTOR NO/);out.engine=eng&&eng.length<=24&&/\d/.test(eng)?eng.replace(/\s/g,''):'';
-  const fuel=get(['P.3'],/\bYAKIT/);out.fuel=fuel&&fuel.length<=14?fuel:'';
+  const fuel=get(['P.3'],/\bYAKIT/);out.fuel=fuelNorm(fuel);
   const col=get(['R'],/\bRENG/);out.color=col&&col.length<=18?col:'';
   const reg=get(['B'],/\bILK TESCIL/);out.reg=(reg.match(/\d{2}[./]\d{2}[./]\d{4}/)||[])[0]||'';
   const tc=get(['Y.4'],/KIMLIK NO|VERGI NO/);out.tckn=(ascii(tc).match(/\b\d{10,11}\b/)||[])[0]||'';
   const sur=get(['C.1.1'],/\bSOYADI|TICARI UNVANI/),nm=get(['C.1.2'],/^\s*ADI\b/);
   const full=get([],/ADI SOYADI|AD SOYAD/);
-  out.owner=(full||[nm,sur].filter(Boolean).join(' ')).replace(/\s+/g,' ').trim();
+  const cleanName=s=>trUp(s).replace(/(^|\s)(T[İI1]CAR[İI1]|[ÜU]NVAN[İI1]?|S[O0]YAD[İI1]|AD[İI1]|SOYADI\/TİCARİ)(?=\s|$|\/)/g,' ').replace(/[\/|]+/g,' ').replace(/\s+/g,' ').trim();
+  out.owner=cleanName(full||[nm,sur].filter(Boolean).join(' '));
   if(/^\d+$/.test(out.owner))out.owner='';
   out.addr=get(['C.1.3'],/\bADRES/,2);if(out.addr&&out.addr.length<8)out.addr='';
   out.kind=get(['D.5'],/\bCINSI\b/);
