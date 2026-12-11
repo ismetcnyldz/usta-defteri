@@ -166,6 +166,8 @@ function tr(s){
  o=o.replace(/(^|[\s,])(sabah|öğle|akşam)(?=$|[\s,.])/g,function(_,p,w){return p+SL[w][i]});
  o=o.replace(/^(Sabah|Öğle|Akşam) ?\((\d\d-\d\d)\)$/,function(_,w,h){return t1(w)+' ('+h+')'});
  o=o.replace(/\(dolu\)/,['(full)','(занято)','(belegt)'][i]);
+ o=o.replace(/ · bugün (\d+) yer var$/,function(_,n){return ' · '+[n+' free today','сегодня свободно мест: '+n,'heute '+n+' frei'][i]});
+ o=o.replace(/ · bugün dolu$/,[' · full today',' · сегодня мест нет',' · heute voll'][i]);
  o=o.replace(/ · (\d+) araç$/,function(_,n){return ' · '+n+' '+['cars','авто','Autos'][i]});
  o=o.replace(/^(Müsait|Orta yoğun|Yoğun)/,function(_,w){return t1(w)});
  o=o.replace(/Usta onaylayınca size haber verecek\./,['The mechanic will let you know once confirmed.','Мастер сообщит вам после подтверждения.','Die Werkstatt meldet sich nach der Bestätigung.'][i]);

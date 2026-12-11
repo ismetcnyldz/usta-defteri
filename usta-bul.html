@@ -213,8 +213,9 @@ const starStr=a=>'★'.repeat(Math.round(a))+'☆'.repeat(5-Math.round(a));
 const starsHtml=p=>p.ratingCount?`<span class="stars">${starStr(avg(p))} ${avg(p).toFixed(1).replace('.',',')} <small>(${p.ratingCount} yorum)</small></span>`:'<span class="stars"><small>Henüz puan yok</small></span>';
 const badge=p=>p.verified?'<span class="badge" title="Usta Defteri ekibi dükkânı doğruladı">✔ Onaylı</span>':'';
 const fresh=p=>p.busyAt&&Date.now()-p.busyAt<3*864e5;
-const busyLvl=p=>{if(!fresh(p))return null;const c=p.capacity||5,b=p.busy||0,x=b/c;return x<.5?0:x<.85?1:2};
-const busyHtml=p=>{const l=busyLvl(p);if(l==null)return'';const t=['Müsait','Orta yoğun','Yoğun'][l];return `<span class="busy ${['b-low','b-mid','b-high'][l]}"><i></i>${t}${p.busy?' · '+p.busy+' araç':''}</span>`};
+const bToday=p=>new Date(p.busyAt||0).toDateString()===new Date().toDateString()?(p.busy||0):0;
+const busyLvl=p=>{if(!fresh(p))return null;const c=p.capacity||5,b=bToday(p),x=b/c;return x<.5?0:x<1?1:2};
+const busyHtml=p=>{const l=busyLvl(p);if(l==null)return'';const t=['Müsait','Orta yoğun','Yoğun'][l];return `<span class="busy ${['b-low','b-mid','b-high'][l]}"><i></i>${t}${(()=>{const k=Math.max(0,(p.capacity||5)-bToday(p));return k?' · bugün '+k+' yer var':' · bugün dolu'})()}</span>`};
 /* randevu uygunluğu: usta kapasitesi, kapalı günler, bugünkü yoğunluk ve dolu saatler */
 const SL_ORDER=['sabah','ogle','aksam'],SL_END={sabah:11,ogle:14,aksam:17};
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -266,7 +267,7 @@ async function load(){
 function filtered(){
   const c=$('#q-city').value,d=low($('#q-dist').value),s=$('#q-svc').value;
   let r=ALL.filter(p=>(!c||p.city===c)&&(!d||low(p.district).includes(d))&&(!s||(p.services||[]).includes(s)));
-  const so=$('#q-sort').value;const bk=p=>{const l=busyLvl(p);return l==null?1.5:(p.busy||0)/(p.capacity||5)};
+  const so=$('#q-sort').value;const bk=p=>{const l=busyLvl(p);return l==null?1.5:bToday(p)/(p.capacity||5)};
   if(me)r.forEach(p=>p._km=p.lat!=null?km(me,p):null);
   const ff=p=>{if(p.acceptAppt===false)return 1e6;const f=firstFree(p);return f?f.i*3+SL_ORDER.indexOf(f.slot):1e5};
   if(so==='musait')r.sort((a,b)=>ff(a)-ff(b)||bk(a)-bk(b)||score(b)-score(a));
