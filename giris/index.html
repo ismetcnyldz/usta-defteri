@@ -981,6 +981,8 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
           <label class="f">"Araç hazır" mesajım (boş bırakırsanız standart kısa mesaj gider; {ad} {arac} {plaka} {tutar} {link} {dukkan} {iban} yazdığınız yere bilgiler gelir)<textarea id="set-hazir" rows="4" placeholder="Merhaba {ad}, {arac} hazır, dilediğiniz zaman alabilirsiniz. {tutar} {link} {dukkan}"></textarea></label>
           <div class="grid2"><label class="f">IBAN'ım (müşteri ödemeleri için)<input id="set-iban" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TR00 0000 0000 0000 0000 0000 00"></label><label class="f">Hesap sahibi<input id="set-ibanname" placeholder="Ad Soyad"></label></div>
           <p class="hint" style="margin:-4px 0 10px">Müşteriye giden borç / ödeme hatırlatma mesajlarının altına bu IBAN eklenir. Boş bırakırsanız IBAN gitmez.</p>
+          <label class="f">Günde en fazla kaç araç alırsınız?<input id="set-cap" type="number" inputmode="numeric" min="1" max="50" placeholder="5"></label>
+          <p class="hint" style="margin:-4px 0 10px">Her yeni iş bu sayıdan düşer; Usta Bul'da “Müsait · bugün 3 yer var” ya da “Yoğun · bugün dolu” diye görünür. Gece yarısı sıfırlanır.</p>
           <label class="f">Hızlı iş kalemleri (her satır: Başlık: kalem, kalem…)<textarea id="set-quick" rows="5" style="font-family:var(--f-mono);font-size:13px" placeholder="Balata değişti: Ön balata, Balata değişim işçiliği"></textarea></label>
           <p class="hint" style="margin:0">Müşteriye giden mesajlarda ve QR etiketlerde görünür.</p>
           <div class="f" style="display:grid;gap:6px"><span style="font-size:.8rem;color:var(--muted);font-weight:500">Bildirimler (vadesi gelen borçlar, üyelik)</span><button type="button" class="btn" id="set-notif" style="justify-self:start">Bildirimleri aç</button></div>
@@ -1306,11 +1308,11 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
       <fieldset><legend>Randevu ve yoğunluk</legend>
         <label class="kvkk" style="margin:0 0 10px"><input type="checkbox" id="ub-appt"> <span>Müşteriler Usta Bul'dan <b>online randevu</b> isteyebilsin</span></label>
         <div class="grid2">
-          <label class="f">Aynı anda kaç araca bakabilirsiniz?<input id="ub-cap" type="number" inputmode="numeric" min="1" max="50" placeholder="5"></label>
+          <label class="f">Günde en fazla kaç araç alırsınız?<input id="ub-cap" type="number" inputmode="numeric" min="1" max="50" placeholder="5"></label>
           <label class="f">Her saat aralığına kaç randevu?<input id="ub-slot" type="number" inputmode="numeric" min="1" max="20" placeholder="2"></label>
         </div>
         <label class="kvkk" style="margin:10px 0 0"><input type="checkbox" id="ub-sun"> <span>Pazar günleri de açığım</span></label>
-        <p class="hint" style="margin:6px 0 0">Bir saat aralığı (sabah / öğle / akşam) dolunca müşteriye kendiliğinden en yakın boş tarih önerilir. Usta Bul'da dükkânınızın ne kadar yoğun olduğu, açık iş sayınıza göre kendiliğinden gösterilir (Müsait / Orta / Yoğun).</p>
+        <p class="hint" style="margin:6px 0 0">Bir saat aralığı (sabah / öğle / akşam) dolunca müşteriye kendiliğinden en yakın boş tarih önerilir. Usta Bul'da dükkânınızın ne kadar yoğun olduğu, bugün açtığınız iş sayısına ve günlük araç sınırınıza göre kendiliğinden gösterilir (Müsait / Orta / Yoğun).</p>
       </fieldset>
       <fieldset><legend>Yaptığım işler</legend><div class="chips" id="ub-svc"></div></fieldset>
       <fieldset><legend>Kısa tanıtım</legend><textarea id="ub-about" maxlength="600" rows="3" style="width:100%" placeholder="Örn. 20 yıllık tecrübe, Fiat ve Renault uzmanı, aynı gün teslim."></textarea></fieldset>
@@ -2612,13 +2614,13 @@ const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 let busyT=null;
 function syncBusy(){
   const me=state.me;if(!me||me.role!=='usta'||!state.myProfOk)return;
-  clearTimeout(busyT);busyT=setTimeout(()=>{const n=state.jobs.filter(j=>!j.deleted&&j.status!=='teslim').length;
-    if(n===state.lastBusy)return;state.lastBusy=n;profDoc(me.id).update({busy:n,busyAt:Date.now()}).catch(()=>{})},1500);
+  clearTimeout(busyT);busyT=setTimeout(()=>{const t0=new Date();t0.setHours(0,0,0,0);const n=state.jobs.filter(j=>!j.deleted&&(+j.createdAt||0)>=t0.getTime()).length;const dk=t0.toDateString();
+    if(n===state.lastBusy&&state.lastBusyDay===dk)return;state.lastBusy=n;state.lastBusyDay=dk;profDoc(me.id).update({busy:n,busyAt:Date.now()}).catch(()=>{})},1500);
 }
 function subRandevu(){
   const me=state.me;state.randevu=[];
   if(me.role!=='usta')return;
-  profDoc(me.id).get().then(s=>{state.myProfOk=s.exists;if(s.exists){state.lastBusy=s.data().busy;syncBusy()}}).catch(()=>{});
+  profDoc(me.id).get().then(s=>{state.myProfOk=s.exists;if(s.exists){state.lastBusy=s.data().busy;state.myCap=s.data().capacity||'';const sc=$('#set-cap');if(sc)sc.value=state.myCap;syncBusy()}}).catch(()=>{});
   subs.push(fdb.collection('randevular').where('ustaId','==',me.id).onSnapshot(sn=>{
     const prev=new Set((state.randevu||[]).map(r=>r.id));const first=!state.rvLoaded;state.rvLoaded=true;
     state.randevu=sn.docs.map(d=>({id:d.id,...d.data()}));
@@ -3613,6 +3615,7 @@ $('#shop-form').addEventListener('submit',e=>{e.preventDefault();state.shop=$('#
   fdb.doc('ustalar/'+state.me.id).update({shop:state.shop,shopPhone:state.shopPhone}).catch(ex=>toast(authMsg(ex)));
   const quick=parseQuick($('#set-quick').value);
   settingsDoc().set({addr:$('#set-addr').value.trim(),quick,msgHazir:$('#set-hazir').value.trim(),iban:$('#set-iban').value.replace(/\s+/g,' ').trim().toUpperCase(),ibanName:$('#set-ibanname').value.trim(),updatedAt:Date.now()},{merge:true}).catch(ex=>toast(authMsg(ex)));
+  {const cap=parseInt($('#set-cap').value,10);if(cap>=1&&cap<=50&&cap!==state.myCap){if(state.myProfOk){state.myCap=cap;profDoc(state.me.id).update({capacity:cap,updatedAt:Date.now()}).catch(ex=>toast(authMsg(ex)))}else toast('Günlük araç sınırı için önce Usta Bul profilinizi kaydedin')}}
   toast('Dükkan bilgileri kaydedildi')});
 /* ---------- Dükkan ayarları: adres, logo, hızlı kalemler ---------- */
 const QUICK_DEF=[
