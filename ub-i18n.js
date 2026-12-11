@@ -141,6 +141,8 @@ var D={
 'Usta Defteri ekibi dükkânı doğruladı':['Verified by the Usta Defteri team','Проверено командой Usta Defteri','Vom Usta-Defteri-Team geprüft']
 };
 var IDX={en:0,ru:1,de:2};
+if(window.UD_I18N_EXTRA){for(var k in window.UD_I18N_EXTRA)D[k]=window.UD_I18N_EXTRA[k]}
+if(/usta-bul/.test(location.pathname))D['Usta Defteri']=['Find a mechanic','Найти мастера','Werkstatt finden'];
 var MON=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
 var SL={sabah:['morning','утро','Vormittag'],'öğle':['midday','день','Mittag'],'akşam':['evening','вечер','Nachmittag']};
 var DAYW={Bugün:['Today','Сегодня','Heute'],Yarın:['Tomorrow','Завтра','Morgen']};
@@ -171,6 +173,11 @@ function tr(s){
  o=o.replace(/ · (\d+) araç$/,function(_,n){return ' · '+n+' '+['cars','авто','Autos'][i]});
  o=o.replace(/^(Müsait|Orta yoğun|Yoğun)/,function(_,w){return t1(w)});
  o=o.replace(/Usta onaylayınca size haber verecek\./,['The mechanic will let you know once confirmed.','Мастер сообщит вам после подтверждения.','Die Werkstatt meldet sich nach der Bestätigung.'][i]);
+ o=o.replace(/^(\d+) araç$/,function(_,n){return [n+' cars',n+' авто',n+' Autos'][i]});
+ o=o.replace(/^≈ (\d+) saat$/,function(_,n){return '≈ '+n+' '+['hours','ч','Stunden'][i]});
+ o=o.replace(/^Sadece geri gelen alacakla ayda ≈ ([\d.]+) ₺ kârdasınız\.$/,function(_,n){return ['From recovered credit alone you gain ≈ '+n+' ₺ a month.','Только на возвращённых долгах вы в плюсе на ≈ '+n+' ₺ в месяц.','Allein durch eingetriebene Außenstände ≈ '+n+' ₺ Gewinn pro Monat.'][i]});
+ o=o.replace(/^yılda bir kez · ([\d.]+) ₺ kazançlı$/,function(_,n){return ['once a year · save '+n+' ₺','раз в год · выгода '+n+' ₺','einmal jährlich · '+n+' ₺ gespart'][i]});
+ o=o.replace(/^Aylığa göre ([\d.]+) ₺ kazançlı$/,function(_,n){return ['Save '+n+' ₺ vs monthly','Выгода '+n+' ₺ к помесячной','Spart '+n+' ₺ gegenüber monatlich'][i]});
  return lead+o+tail;
 }
 var done=new WeakMap();
@@ -186,7 +193,7 @@ function picker(){
  document.head.appendChild(st);
  var box=document.createElement('div');box.id='ub-lang';box.setAttribute('role','group');box.setAttribute('aria-label','Dil / Language');
  box.innerHTML=LANGS.map(function(l){return '<button type="button" data-l="'+l+'" title="'+NAMES[l]+'" aria-label="'+NAMES[l]+'"'+(l===lang?' aria-current="true"':'')+'>'+FLAG[l]+'</button>'}).join('');
- if(window.innerWidth<=520){box.className='bar';var hd=head.closest('header');hd.parentNode.insertBefore(box,hd.nextSibling)}else{var last=head.lastElementChild;head.insertBefore(box,last&&last!==head.firstElementChild?last:null)}
+ var hd=head.closest('header');function toBar(){box.className='bar';hd.parentNode.insertBefore(box,hd.nextSibling)}if(window.innerWidth<=520)toBar();else{var last=head.lastElementChild;head.insertBefore(box,last&&last!==head.firstElementChild?last:null);if(head.scrollWidth>head.clientWidth+2)toBar()}
  box.onclick=function(e){var x=e.target.closest('[data-l]');if(!x||x.dataset.l===lang)return;try{localStorage.setItem('ub_lang',x.dataset.l)}catch(_){}location.reload()};
 }
 function start(){
