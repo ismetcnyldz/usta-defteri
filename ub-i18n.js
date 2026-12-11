@@ -179,18 +179,15 @@ function doEl(el){['placeholder','aria-label','title','label'].forEach(function(
 function walk(root){if(root.nodeType===3){doNode(root);return}if(root.nodeType!==1)return;if(/^(SCRIPT|STYLE|SVG|svg)$/.test(root.tagName)||root.closest&&root.closest('#ub-lang'))return;doEl(root);var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{acceptNode:function(n){if(n.nodeType===1&&(/^(SCRIPT|STYLE)$/.test(n.tagName)||n.id==='ub-lang'))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT}});var n;while(n=w.nextNode()){if(n.nodeType===3)doNode(n);else doEl(n)}}
 function doTitle(){var v=document.title;var o=tr(v);if(o!==v)document.title=o}
 
-/* dil seçici */
+/* dil seçici: bayraklar yan yana */
 function picker(){
  var head=document.querySelector('header.top .wrap');if(!head||document.getElementById('ub-lang'))return;
- var st=document.createElement('style');st.textContent='#ub-lang{position:relative;margin-left:auto;margin-right:8px}#ub-lang>button{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:999px;padding:6px 10px;font:inherit;font-weight:700;font-size:.85rem;cursor:pointer}#ub-lang svg{width:22px;height:15px;border-radius:2px;display:block;box-shadow:0 0 0 1px rgba(0,0,0,.25)}#ub-lang ul{position:absolute;right:0;top:calc(100% + 6px);list-style:none;margin:0;padding:6px;background:#fff;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.25);z-index:2000;min-width:150px}#ub-lang li button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:9px 10px;border-radius:8px;font:inherit;font-size:.92rem;color:#1b232a;cursor:pointer;text-align:left}#ub-lang li button:hover,#ub-lang li button[aria-current=true]{background:#f3efe8}@media (max-width:420px){#ub-lang>button span{display:none}#ub-lang{margin-right:6px}header.top .brand,header.top .brand div{white-space:nowrap}header.top .wrap>.btn{padding:8px 10px;font-size:.82rem;white-space:nowrap}}';
+ var st=document.createElement('style');st.textContent='#ub-lang{display:flex;align-items:center;gap:6px;margin-left:auto;margin-right:10px}#ub-lang button{display:block;padding:3px;border:2px solid transparent;border-radius:7px;background:none;cursor:pointer;line-height:0;opacity:.7;transition:opacity .15s,border-color .15s}#ub-lang button:hover{opacity:1}#ub-lang button[aria-current=true]{opacity:1;border-color:#f08a00}#ub-lang svg{width:26px;height:17px;border-radius:2px;display:block;box-shadow:0 0 0 1px rgba(0,0,0,.3)}#ub-lang.bar{justify-content:center;gap:14px;margin:0;padding:8px 12px;background:#141b21;border-top:1px solid rgba(255,255,255,.08)}#ub-lang.bar svg{width:28px;height:19px}';
  document.head.appendChild(st);
- var box=document.createElement('div');box.id='ub-lang';
- box.innerHTML='<button type="button" aria-haspopup="true" aria-expanded="false" aria-label="Dil / Language">'+FLAG[lang]+'<span>'+lang.toUpperCase()+'</span></button><ul hidden>'+LANGS.map(function(l){return '<li><button type="button" data-l="'+l+'"'+(l===lang?' aria-current="true"':'')+'>'+FLAG[l]+NAMES[l]+'</button></li>'}).join('')+'</ul>';
- var last=head.lastElementChild;head.insertBefore(box,last&&last!==head.firstElementChild?last:null);
- var b=box.querySelector('button'),ul=box.querySelector('ul');
- b.onclick=function(e){e.stopPropagation();ul.hidden=!ul.hidden;b.setAttribute('aria-expanded',String(!ul.hidden))};
- document.addEventListener('click',function(){ul.hidden=true;b.setAttribute('aria-expanded','false')});
- ul.onclick=function(e){var x=e.target.closest('[data-l]');if(!x)return;try{localStorage.setItem('ub_lang',x.dataset.l)}catch(_){}location.reload()};
+ var box=document.createElement('div');box.id='ub-lang';box.setAttribute('role','group');box.setAttribute('aria-label','Dil / Language');
+ box.innerHTML=LANGS.map(function(l){return '<button type="button" data-l="'+l+'" title="'+NAMES[l]+'" aria-label="'+NAMES[l]+'"'+(l===lang?' aria-current="true"':'')+'>'+FLAG[l]+'</button>'}).join('');
+ if(window.innerWidth<=520){box.className='bar';var hd=head.closest('header');hd.parentNode.insertBefore(box,hd.nextSibling)}else{var last=head.lastElementChild;head.insertBefore(box,last&&last!==head.firstElementChild?last:null)}
+ box.onclick=function(e){var x=e.target.closest('[data-l]');if(!x||x.dataset.l===lang)return;try{localStorage.setItem('ub_lang',x.dataset.l)}catch(_){}location.reload()};
 }
 function start(){
  picker();
