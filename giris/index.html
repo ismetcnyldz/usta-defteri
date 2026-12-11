@@ -144,7 +144,7 @@ header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:1
 .fotos .addf .ic{width:24px;height:24px}
 .lightbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.9);display:grid;place-items:center;padding:16px}
 .lightbox img{max-width:100%;max-height:100%;border-radius:8px}
-.rp-fotos{display:flex;gap:8px;margin-top:10px}.rp-fotos img{width:120px;height:90px;object-fit:cover;border-radius:6px;border:1px solid #ccc}
+.rp-fotos{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.rp-fotos img{width:120px;height:90px;object-fit:cover;border-radius:6px;border:1px solid #ccc}
 /* Veresiye */
 .sec-h{font-size:1.1rem;text-transform:uppercase;display:flex;align-items:center;gap:6px;margin:14px 0 8px}
 .sec-h .ic{width:22px;height:22px;color:var(--crit)}
@@ -855,7 +855,7 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
       <fieldset>
         <legend>Araç ve müşteri</legend>
         <div class="grid2">
-          <div class="f platebox"><label class="f" for="f-plate">Plaka</label>
+          <div class="f platebox"><label class="f" for="f-plate">Plaka <b style="color:var(--bad,#c0392b)">*</b></label>
             <div class="platerow"><input id="f-plate" required placeholder="07 ABC 123" maxlength="12">
             <button type="button" class="btn" id="f-plate-cam" aria-label="Plakayı kamerayla okut" title="Plakayı kamerayla okut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm8 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg></button></div>
           </div>
@@ -864,8 +864,8 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
             <button type="button" class="btn" id="f-ruhsat" title="Ruhsatı tarat: plaka, marka, model, şasi, sahibi kendiliğinden dolsun"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg>Ruhsat tara</button></div>
             <div class="hint" id="ruhsat-info" style="margin-top:4px"></div></div>
           <input type="file" id="ruhsat-file" accept="image/*" capture="environment" hidden>
-          <label class="f">Kilometre<input id="f-km" inputmode="numeric" placeholder="148500"></label>
-          <label class="f">Müşteri adı<input id="f-customer" placeholder="Ahmet Yılmaz"></label>
+          <label class="f">Kilometre <b style="color:var(--bad,#c0392b)">*</b><input id="f-km" inputmode="numeric" placeholder="148500"></label>
+          <label class="f">Müşteri adı <b style="color:var(--bad,#c0392b)">*</b><input id="f-customer" placeholder="Ahmet Yılmaz"></label>
           <label class="f">Telefon (WhatsApp)<input id="f-phone" inputmode="tel" placeholder="0532 123 45 67"></label>
         </div>
         <details class="more"><summary>Fatura bilgileri <small>(TC / vergi no, adres — isteğe bağlı)</small></summary><div class="grid2" style="margin-top:8px">
@@ -881,7 +881,8 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
           <label class="f">Müşteri şikayeti<textarea id="f-complaint" placeholder="Frenlerden ses geliyor, direksiyon titriyor"></textarea></label>
           <label class="f">Usta notu / tespit<textarea id="f-notes" placeholder="Ön balatalar bitmiş, diskler ince"></textarea></label>
         </div>
-        <div class="fotos" id="fotos"></div>
+        <p class="hint" style="margin:12px 0 0"><b>Teslim alırken araç fotoğrafları</b> (isteğe bağlı): dört köşe ve kilometre göstergesi; çizik/göçük varsa yakından çekin. Fotoğrafın üstüne tarih, saat, plaka ve km yazılır.</p>
+          <div class="fotos" id="fotos"></div>
         <input type="file" id="foto-file" accept="image/*" capture="environment" multiple hidden>
       </fieldset>
 
@@ -1756,6 +1757,7 @@ function kBy(){return isCirak()?{by:state.me.uid,byName:state.me.name,cirakId:st
 function save(){
   readForm();
   if(!draft.plate){toast('Plaka girin');$('#f-plate').focus();return}
+  if(!state.editing){if(!String(draft.customer||'').trim()){toast('Müşteri adını girin');$('#f-customer').focus();return} if(!String(draft.km||'').replace(/\D/g,'')){toast('Kilometreyi girin');$('#f-km').focus();return}}
   const now=Date.now();
   const data={...draft,updatedAt:now,createdAt:draft.createdAt||now};const reused=!state.editing&&!!draft._own&&data.trackId!==draft._own;delete data._own;
   data.items=draft.items.filter(i=>i.name||i.price).map(i=>({type:i.type,name:i.name,qty:+i.qty||1,price:+i.price||0,...(i.stokId?{stokId:i.stokId}:{})}));
@@ -2687,7 +2689,7 @@ function reportHtml(j,price,fat){
       <div><small>Araç sahibi</small><b>${esc(j.customer||'-')}</b></div><div><small>Durum</small><b>${esc(st)}</b></div>${j.ruhsat&&j.ruhsat.vin?`<div><small>Şasi no</small><b>${esc(j.ruhsat.vin)}</b></div>`:''}${j.ruhsat&&j.ruhsat.engine?`<div><small>Motor no</small><b>${esc(j.ruhsat.engine)}</b></div>`:''}</div>
     </div>
     ${j.complaint?`<div class="rp-box"><small>Şikâyet / istek</small><div>${esc(j.complaint)}</div></div>`:''}
-    ${(j.fotos||[]).length?`<div class="rp-fotos">${j.fotos.slice(0,4).map(f=>`<img src="${f.d}" alt="">`).join('')}</div>`:''}
+    ${(j.fotos||[]).length?`<div class="rp-fotos">${j.fotos.slice(0,6).map(f=>`<img src="${f.d}" alt="">`).join('')}</div>`:''}
     <table class="rp-t"><thead><tr><th>Yapılan işlemler ve parçalar</th><th class="n">Adet</th>${price?'<th class="n">Tutar</th>':''}</tr></thead>
       <tbody>${rows||`<tr><td colspan="${price?3:2}">-</td></tr>`}</tbody>
       ${price?`<tfoot>${j.vat?`<tr><td colspan="2">Ara toplam</td><td class="n">${tl(c.sub)}</td></tr><tr><td colspan="2">KDV %20</td><td class="n">${tl(c.kdv)}</td></tr>`:''}
@@ -3356,13 +3358,14 @@ function voiceStart(){
 $('#btn-voice').onclick=voiceStart;
 if(!SR){const b=$('#btn-voice');b.hidden=true}
 /* ---------- Araç fotoğrafları (iş fişinde, küçültülmüş) ---------- */
-const FOTO_MAX=4;
-function fileToThumb(file,max,q){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);res(c.toDataURL('image/jpeg',q))};img.onerror=rej;img.src=URL.createObjectURL(file)})}
+const FOTO_MAX=6;
+function fotoStamp(){const d=new Date();const p=normPlate($('#f-plate').value);const k=String($('#f-km').value||'').replace(/\D/g,'');return d.toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+(p?' · '+fmtPlate(p):'')+(k?' · '+Number(k).toLocaleString('tr-TR')+' km':'')}
+function fileToThumb(file,max,q,st){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);const g2=c.getContext('2d');g2.drawImage(img,0,0,c.width,c.height);if(st){const h=Math.max(16,Math.round(Math.min(c.width,c.height)*0.07));g2.fillStyle='rgba(0,0,0,.6)';g2.fillRect(0,c.height-h,c.width,h);g2.fillStyle='#fff';g2.font='bold '+Math.round(h*0.58)+'px Arial,sans-serif';g2.textBaseline='middle';g2.fillText(st,Math.round(h*0.35),c.height-h/2,c.width-Math.round(h*0.7))}URL.revokeObjectURL(img.src);res(c.toDataURL('image/jpeg',q))};img.onerror=rej;img.src=URL.createObjectURL(file)})}
 function renderFotos(){const el=$('#fotos');if(!el||!draft)return;const F=draft.fotos||[];
   el.innerHTML=F.map((f,i)=>`<div class="ph"><img src="${f.d}" alt="Araç fotoğrafı ${i+1}" data-lb="${i}"><button type="button" class="rmf" data-rmf="${i}" aria-label="Fotoğrafı sil">×</button></div>`).join('')+(F.length<FOTO_MAX?`<button type="button" class="addf" id="foto-add">${ic('cam')}Fotoğraf<br>çek</button>`:'')+(F.length?`<span class="hint">${F.length}/${FOTO_MAX}</span>`:'');
   const a=$('#foto-add');if(a)a.onclick=()=>$('#foto-file').click()}
 $('#foto-file').addEventListener('change',async e=>{const files=[...e.target.files];e.target.value='';if(!files.length||!draft)return;draft.fotos=draft.fotos||[];
-  for(const f of files){if(draft.fotos.length>=FOTO_MAX){toast('En fazla '+FOTO_MAX+' fotoğraf');break}try{let d=await fileToThumb(f,900,.72);if(d.length>180000)d=await fileToThumb(f,640,.6);draft.fotos.push({t:Date.now(),d})}catch(_){toast('Fotoğraf eklenemedi')}}
+  for(const f of files){if(draft.fotos.length>=FOTO_MAX){toast('En fazla '+FOTO_MAX+' fotoğraf');break}try{const st=fotoStamp();let d=await fileToThumb(f,800,.66,st);if(d.length>110000)d=await fileToThumb(f,640,.56,st);if(d.length>110000)d=await fileToThumb(f,520,.5,st);draft.fotos.push({t:Date.now(),d})}catch(_){toast('Fotoğraf eklenemedi')}}
   renderFotos();saveDraft();toast('Fotoğraf eklendi · kaydedince saklanır')});
 $('#fotos').addEventListener('click',e=>{const r=e.target.closest('[data-rmf]');if(r){draft.fotos.splice(+r.dataset.rmf,1);renderFotos();saveDraft();return}
   const im=e.target.closest('[data-lb]');if(im){const lb=document.createElement('div');lb.className='lightbox';lb.innerHTML=`<img src="${im.src}" alt="">`;lb.onclick=()=>lb.remove();document.body.appendChild(lb)}});
