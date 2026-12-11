@@ -15,7 +15,7 @@ if(LANGS.indexOf(lang)<0){var nl=(navigator.language||'tr').slice(0,2).toLowerCa
 
 /* Tam metin sözlüğü: Türkçe -> [İngilizce, Rusça, Almanca] */
 var D={
-'Usta mısınız?':['Are you a mechanic?','Вы мастер?','Sind Sie Mechaniker?'],
+'Usta mısınız?':['For mechanics','Для мастеров','Für Werkstätten'],
 'Aracınız için':['Find a','Найдите','Finden Sie eine'],
 'güvenilir usta':['trusted mechanic','надёжного мастера','zuverlässige Werkstatt'],
 'bulun':['for your car','для вашего авто','für Ihr Auto'],
@@ -163,7 +163,7 @@ function tr(s){
  o=o.replace(/ — sizin için seçtik\./,[' — we picked it for you.',' — мы выбрали её для вас.',' — wir haben ihn für Sie ausgewählt.'][i]);
  o=o.replace(/^Usta (bugün çok yoğun|bugün kapalı|bugün dolu|bugün için saat geçti)\.\s*$/,function(_,w){return ['The mechanic ','Мастер ','Die Werkstatt '][i]+WHY[w][i]+'. '});
  o=o.replace(/(^|,\s*|\s)(Bugün|Yarın)(?=,|\s|$)/g,function(_,p,w){return p+DAYW[w][i]});
- o=o.replace(/\b(sabah|öğle|akşam)\b/g,function(_,w){return SL[w][i]});
+ o=o.replace(/(^|[\s,])(sabah|öğle|akşam)(?=$|[\s,.])/g,function(_,p,w){return p+SL[w][i]});
  o=o.replace(/^(Sabah|Öğle|Akşam) ?\((\d\d-\d\d)\)$/,function(_,w,h){return t1(w)+' ('+h+')'});
  o=o.replace(/\(dolu\)/,['(full)','(занято)','(belegt)'][i]);
  o=o.replace(/ · (\d+) araç$/,function(_,n){return ' · '+n+' '+['cars','авто','Autos'][i]});
@@ -180,7 +180,7 @@ function doTitle(){var v=document.title;var o=tr(v);if(o!==v)document.title=o}
 /* dil seçici */
 function picker(){
  var head=document.querySelector('header.top .wrap');if(!head||document.getElementById('ub-lang'))return;
- var st=document.createElement('style');st.textContent='#ub-lang{position:relative;margin-left:auto;margin-right:8px}#ub-lang>button{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:999px;padding:6px 10px;font:inherit;font-weight:700;font-size:.85rem;cursor:pointer}#ub-lang svg{width:22px;height:15px;border-radius:2px;display:block;box-shadow:0 0 0 1px rgba(0,0,0,.25)}#ub-lang ul{position:absolute;right:0;top:calc(100% + 6px);list-style:none;margin:0;padding:6px;background:#fff;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.25);z-index:2000;min-width:150px}#ub-lang li button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:9px 10px;border-radius:8px;font:inherit;font-size:.92rem;color:#1b232a;cursor:pointer;text-align:left}#ub-lang li button:hover,#ub-lang li button[aria-current=true]{background:#f3efe8}@media (max-width:420px){#ub-lang>button span{display:none}#ub-lang{margin-right:6px}}';
+ var st=document.createElement('style');st.textContent='#ub-lang{position:relative;margin-left:auto;margin-right:8px}#ub-lang>button{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:999px;padding:6px 10px;font:inherit;font-weight:700;font-size:.85rem;cursor:pointer}#ub-lang svg{width:22px;height:15px;border-radius:2px;display:block;box-shadow:0 0 0 1px rgba(0,0,0,.25)}#ub-lang ul{position:absolute;right:0;top:calc(100% + 6px);list-style:none;margin:0;padding:6px;background:#fff;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.25);z-index:2000;min-width:150px}#ub-lang li button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:9px 10px;border-radius:8px;font:inherit;font-size:.92rem;color:#1b232a;cursor:pointer;text-align:left}#ub-lang li button:hover,#ub-lang li button[aria-current=true]{background:#f3efe8}@media (max-width:420px){#ub-lang>button span{display:none}#ub-lang{margin-right:6px}header.top .brand,header.top .brand div{white-space:nowrap}header.top .wrap>.btn{padding:8px 10px;font-size:.82rem;white-space:nowrap}}';
  document.head.appendChild(st);
  var box=document.createElement('div');box.id='ub-lang';
  box.innerHTML='<button type="button" aria-haspopup="true" aria-expanded="false" aria-label="Dil / Language">'+FLAG[lang]+'<span>'+lang.toUpperCase()+'</span></button><ul hidden>'+LANGS.map(function(l){return '<li><button type="button" data-l="'+l+'"'+(l===lang?' aria-current="true"':'')+'>'+FLAG[l]+NAMES[l]+'</button></li>'}).join('')+'</ul>';
