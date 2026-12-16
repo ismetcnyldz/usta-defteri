@@ -1882,7 +1882,7 @@ async function createUsta(e){
     const {uid,email}=await newAuth(username,pass);
     const id=fdb.collection('ustalar').doc().id;
     const months=+$('#u-lic').value;
-    const u={username,name,shop,shopPhone:'',phone,active:true,role:'usta',createdAt:Date.now(),untilMs:months?addMonths(Date.now(),months):0,authUid:uid,email,pass};
+    const u={username,name,shop,shopPhone:'',phone,active:true,role:'usta',createdAt:Date.now(),untilMs:months?addMonths(Date.now(),months):0,authUid:uid,email};TMPPASS[id]=pass;
     const bt=fdb.batch();
     bt.set(fdb.doc('ustalar/'+id),u);bt.set(fdb.doc('logins/'+username),{email,ustaId:id});bt.set(fdb.doc('auth/'+uid),{ustaId:id});
     await bt.commit();
@@ -1926,7 +1926,7 @@ $('#c-form').addEventListener('submit',async e=>{
     if(RESERVED.includes(username)||(await fdb.doc('logins/'+username).get()).exists){err.textContent='Bu kullanıcı adı alınmış, başka bir tane seçin.';return}
     const {uid,email}=await newAuth(username,pass);
     const cid=fdb.collection('ciraklar').doc().id;
-    const c={ustaId:state.me.id,name,phone,username,email,authUid:uid,pass,active:true,createdAt:Date.now()};
+    const c={ustaId:state.me.id,name,phone,username,email,authUid:uid,active:true,createdAt:Date.now()};TMPPASS[cid]=pass;
     const bt=fdb.batch();
     bt.set(fdb.doc('ciraklar/'+cid),c);bt.set(fdb.doc('auth/'+uid),{ustaId:state.me.id,role:'cirak',cirakId:cid});bt.set(fdb.doc('logins/'+username),{email,ustaId:state.me.id,role:'cirak'});
     await bt.commit();
@@ -1960,12 +1960,12 @@ function bindMaas(c){const u=c.ucret||{};
 function closeCs(){$('#csheet').hidden=true;document.body.style.overflow='';csId=null}
 function renderCs(){
   const c=(state.ciraklar||[]).find(x=>x.cid===csId);if(!c){closeCs();return}
-  $('#cs-title').textContent=c.name;const st=cStats(c.cid);const inv=cirakInvite(c,c.pass);
+  $('#cs-title').textContent=c.name;const st=cStats(c.cid);const cp=c.pass||TMPPASS[c.cid];const inv=cirakInvite(c,cp);
   const jobs=state.jobs.filter(j=>j.cirakId===c.cid).slice(0,15);
   $('#cs-body').innerHTML=`
     <fieldset><legend>Giriş bilgileri</legend>
       <div>Kullanıcı adı: <b style="font-family:var(--f-mono)">${esc(c.username)}</b></div>
-      <div>Şifre: ${c.pass?`<b style="font-family:var(--f-mono)">${esc(c.pass)}</b>`:'<b>bilinmiyor</b> <span class="hint">(“Şifreyi sıfırla” ile yeni şifre verin)</span>'}</div>
+      <div>Şifre: ${cp?`<b style="font-family:var(--f-mono)">${esc(cp)}</b> <span class="hint">(güvenlik için saklanmaz; şimdi gönderin)</span>`:'<b>gizli</b> <span class="hint">(güvenlik için saklanmaz; unutulduysa “Şifreyi sıfırla” ile yeni şifre verin)</span>'}</div>
       <div class="actions" style="margin-top:10px"><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${c.phone?waNum(c.phone):''}?text=${encodeURIComponent(inv)}">Bilgileri WhatsApp'la gönder</a>
         <button type="button" class="btn" id="cs-copy">Kopyala</button><button type="button" class="btn" id="cs-reset">Şifreyi sıfırla</button></div>
       <div class="err" id="cs-err"></div></fieldset>
@@ -1981,7 +1981,7 @@ function renderCs(){
   $('#cs-toggle').onclick=()=>fdb.doc('ciraklar/'+c.cid).update({active:!c.active}).then(()=>toast(c.active?'Personel hesabı kapatıldı':'Personel hesabı açıldı')).catch(ex=>toast(authMsg(ex)));
   $('#cs-reset').onclick=async()=>{const b=$('#cs-reset');b.disabled=true;b.textContent='Sıfırlanıyor…';
     try{const pass=genPass();const {uid,email}=await newAuth(c.username,pass);const bt=fdb.batch();
-      bt.update(fdb.doc('ciraklar/'+c.cid),{authUid:uid,email,pass});bt.set(fdb.doc('auth/'+uid),{ustaId:state.me.id,role:'cirak',cirakId:c.cid});
+      bt.update(fdb.doc('ciraklar/'+c.cid),{authUid:uid,email,pass:null});TMPPASS[c.cid]=pass;bt.set(fdb.doc('auth/'+uid),{ustaId:state.me.id,role:'cirak',cirakId:c.cid});
       bt.set(fdb.doc('logins/'+c.username),{email,ustaId:state.me.id,role:'cirak'});if(c.authUid)bt.delete(fdb.doc('auth/'+c.authUid));
       await bt.commit();toast('Yeni şifre: '+pass)}catch(ex){$('#cs-err').textContent=authMsg(ex)}finally{b.disabled=false;b.textContent='Şifreyi sıfırla'}};
   $('#cs-del').onclick=async()=>{const b=$('#cs-del');if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Emin misiniz? Sil';return}
@@ -3130,9 +3130,9 @@ async function backup(kind){
 $('#bk-xls').onclick=()=>backup('csv');$('#bk-json').onclick=()=>backup('json');
 
 /* ---------- Usta düzenleme (yönetici) ---------- */
-let ueId=null;
+const TMPPASS={};let ueId=null;
 const curUsta=()=>state.users.find(x=>x.uid===ueId);
-function credText(u){return u.pass?inviteText(u,u.pass):`Merhaba ${u.name||''}, Usta Defteri giriş bilgileriniz:\n\nUygulama: ${APP_URL}\nKullanıcı adı: ${u.username}\n\nŞifrenizi kendiniz değiştirdiyseniz o şifreyle girin. Unuttuysanız beni arayın, yeni şifre vereyim.`}
+function credText(u){const up=u.pass||TMPPASS[u.uid];return up?inviteText(u,up):`Merhaba ${u.name||''}, Usta Defteri giriş bilgileriniz:\n\nUygulama: ${APP_URL}\nKullanıcı adı: ${u.username}\n\nŞifrenizi kendiniz değiştirdiyseniz o şifreyle girin. Unuttuysanız beni arayın, yeni şifre vereyim.`}
 function openUsta(id){ueId=id;$('#ue-err').textContent='';fillUsta(true);loadPays(id);$('#ue-amount').value='';$('#usheet').hidden=false;document.body.style.overflow='hidden';$('#usheet').scrollTop=0}
 function closeUsta(){$('#usheet').hidden=true;document.body.style.overflow='';ueId=null}
 function fillUsta(form){
@@ -3140,7 +3140,7 @@ function fillUsta(form){
   $('#ue-title').textContent=u.name||u.username;
   if(form){$('#ue-name').value=u.name||'';$('#ue-phone').value=u.phone||'';$('#ue-shop').value=u.shop||'';$('#ue-shopphone').value=u.shopPhone||''}
   $('#ue-cred').innerHTML=`<div>Kullanıcı adı: <b style="font-family:var(--f-mono)">${esc(u.username)}</b></div>
-    <div>Şifre: ${u.pass?`<b style="font-family:var(--f-mono)">${esc(u.pass)}</b>`:'<b>bilinmiyor</b> <span class="hint">(eski hesap ya da usta şifresini kendisi değiştirdi; yeni şifre için “Şifreyi sıfırla”)</span>'}</div>`;
+    <div>Şifre: ${(u.pass||TMPPASS[u.uid])?`<b style="font-family:var(--f-mono)">${esc(u.pass||TMPPASS[u.uid])}</b> <span class="hint">(güvenlik için saklanmaz; şimdi gönderin)</span>`:'<b>gizli</b> <span class="hint">(güvenlik için saklanmaz; unutulduysa “Şifreyi sıfırla” ile yeni şifre verin)</span>'}</div>`;
   $('#ue-wa').href=`https://wa.me/${u.phone?waNum(u.phone):''}?text=${encodeURIComponent(credText(u))}`;
   {const main=state.setup&&u.authUid===state.setup.adminUid,isA=u.role==='admin',b=$('#ue-adm');b.classList.remove('armed');$('#ue-adm-box').hidden=main||!u.authUid;
    $('#ue-adm-txt').textContent=isA?'Bu kişi yönetici: bütün ustaları, ödemeleri ve yedekleri yönetebilir. Ana yönetici (siz) her zaman yetkili kalır.':'Güvendiğiniz bir aile üyesine (kardeş, çocuk) yönetici yetkisi verebilirsiniz. Siz ulaşılamazsanız sistemi o yönetir. Ana yönetici olarak siz her zaman yetkili kalırsınız.';
@@ -3183,7 +3183,7 @@ $('#ue-reset').onclick=async()=>{
   try{
     const pass=genPass();const {uid,email}=await newAuth(u.username,pass);
     const bt=fdb.batch();
-    bt.update(fdb.doc('ustalar/'+u.uid),{authUid:uid,email,pass,passAt:Date.now()});
+    bt.update(fdb.doc('ustalar/'+u.uid),{authUid:uid,email,pass:null,passAt:Date.now()});TMPPASS[u.uid]=pass;
     bt.set(fdb.doc('logins/'+u.username),{email,ustaId:u.uid});
     bt.set(fdb.doc('auth/'+uid),{ustaId:u.uid});
     if(u.authUid)bt.delete(fdb.doc('auth/'+u.authUid));
