@@ -254,8 +254,9 @@ const pin=(cls)=>L.divIcon({className:'pin'+(cls?' '+cls:''),html:'<span></span>
 /* veri */
 function km(a,b){const R=6371,t=x=>x*Math.PI/180,dl=t(b.lat-a.lat),dg=t(b.lng-a.lng);const h=Math.sin(dl/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 const score=p=>{const C=5,m=4.2;return (C*m+(p.ratingSum||0))/(C+(p.ratingCount||0))+(p.verified?.3:0)+(p.hasPhoto?.05:0)};
+function ubExpired(p){return p.until>0&&p.until<Date.now()-7*864e5}
 async function load(){
-  try{const s=await db.collection('profiller').where('visible','==',true).get();ALL=s.docs.map(d=>({id:d.id,...d.data()})).filter(p=>p.shop)}
+  try{const s=await db.collection('profiller').where('visible','==',true).get();ALL=s.docs.map(d=>({id:d.id,...d.data()})).filter(p=>p.shop&&!ubExpired(p))}
   catch(e){$('#list').innerHTML='<div class="empty">Ustalar yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.</div>';$('#count').textContent='';return}
   // il seçeneklerinde ustası olan illeri öne al
   const has=new Set(ALL.map(p=>p.city).filter(Boolean));
@@ -395,7 +396,7 @@ async function route(){
   try{const q=new URLSearchParams(location.search);if(q.get('rv')==='1'&&p&&!window.__rvAuto){window.__rvAuto=1;setTimeout(()=>{if(!ALL.find(x=>x.id===p.id))ALL.push(p);openRv(p.id);
     const set=(sel,v)=>{const e=$(sel);if(e&&v&&!e.value)e.value=v};set('#rv-name',q.get('ad'));set('#rv-phone',q.get('tel'));set('#rv-plate',q.get('plaka'));set('#rv-veh',q.get('arac'));set('#rv-note',q.get('not'));
     const sv=q.get('is');if(sv&&$('#rv-svc')&&[...$('#rv-svc').options].some(o=>o.value===sv))$('#rv-svc').value=sv},400)}}catch(_){}
-  if(!p||!p.visible){$('#dwrap').innerHTML='<button class="back" id="bk">‹ Tüm ustalar</button><div class="empty" style="margin-top:10px">Bu usta şu an Usta Bul\'da görünmüyor.</div>';$('#bk').onclick=()=>history.length>1?history.back():go('');return}
+  if(!p||!p.visible||ubExpired(p)){$('#dwrap').innerHTML='<button class="back" id="bk">‹ Tüm ustalar</button><div class="empty" style="margin-top:10px">Bu usta şu an Usta Bul\'da görünmüyor.</div>';$('#bk').onclick=()=>history.length>1?history.back():go('');return}
   curP=p;const loc=[p.district,p.city].filter(Boolean).join(', ');const tel=waNum(p.phone);
   document.title=`${p.shop} – ${loc||'Oto tamir'} | Usta Bul`;
   const md=document.querySelector('meta[name=description]');if(md)md.setAttribute('content',`${p.shop}${loc?', '+loc:''}. ${p.ratingCount?avg(p).toFixed(1)+' puan, '+p.ratingCount+' müşteri yorumu. ':''}${(p.services||[]).slice(0,4).join(', ')}. Arayın, WhatsApp'tan yazın, yol tarifi alın.`);
