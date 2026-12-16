@@ -2577,6 +2577,12 @@ async function writeProf(id,f){
   if(f.hasPhoto!==undefined)d.hasPhoto=!!f.hasPhoto;if(f.verified!==undefined&&state.me&&state.me.role==='admin')d.verified=!!f.verified;
   if(ex)await ref.update(d);else await ref.set({...d,ratingSum:0,ratingCount:0});
   return d}
+// Usta Bul: üyelik bitişini profile yaz (süresi 7 günden fazla geçen usta Usta Bul'da gizlenir, ödeyince geri gelir)
+async function syncMyUntil(){try{const me=state.me;if(!me||me.role!=='usta')return;const r=profDoc(me.id);const s=await r.get();if(s.exists&&(s.data().until??-1)!==(me.untilMs||0))await r.update({until:me.untilMs||0})}catch(_){}}
+async function syncProfUntil(){if(!state.me||state.me.role!=='admin'||!navigator.onLine)return;
+  try{const ps=await fdb.collection('profiller').get();const by={};ps.docs.forEach(d=>by[d.id]=d);
+    for(const u of state.users||[]){if(u.role!=='usta')continue;const d=by[u.uid];if(!d)continue;const want=u.untilMs||0;
+      if((d.data().until??-1)!==want){try{await d.ref.update({until:want})}catch(e){console.warn('Usta Bul süre eşitleme',u.uid,e.code)}}}}catch(_){}}
 // Kayıtta girilen adresle profili aç (haritadaki yer kendiliğinden bulunur)
 async function profFromSignup(id,a,base){
   if(!a.city&&!a.address)return;
@@ -3282,6 +3288,7 @@ async function handleUser(u){
 }
 function startApp(){
   const me=state.me;
+  if(me.role==='usta')setTimeout(syncMyUntil,4000);
   {const bo=$('#btn-out');bo.classList.remove('armed');bo.textContent='Çıkış'}
   const cir=me.role==='cirak';
   $('#who').innerHTML=ic(me.role==='admin'?'yonetici':cir?'cirak':'usta','fill')+esc(me.name||me.username)+(me.role==='admin'?'<span class="role">Yönetici</span>':cir?'<span class="role">Personel</span>':'<span class="role">Usta</span>');
@@ -3326,7 +3333,7 @@ function startApp(){
     $('#u-pass').value=genPass();
     let uFirst=true;
     subs.push(fdb.collection('ustalar').orderBy('createdAt','desc').onSnapshot(snap=>{
-      state.allUsers=snap.docs.map(d=>({uid:d.id,...d.data()}));state.users=state.allUsers.filter(u=>!u.deleted);renderUsers();setTimeout(purgeSelfDeleted,3000);
+      state.allUsers=snap.docs.map(d=>({uid:d.id,...d.data()}));state.users=state.allUsers.filter(u=>!u.deleted);renderUsers();setTimeout(purgeSelfDeleted,3000);clearTimeout(window.__su);window.__su=setTimeout(syncProfUntil,2500);
       if(!uFirst&&!snap.metadata.hasPendingWrites){snap.docChanges().forEach(ch=>{const u=ch.doc.data();if(ch.type==='added'&&u.selfSignup&&u.role==='usta')notify('Yeni usta kaydı',`${u.name||u.username}${u.shop?' · '+u.shop:''}${u.phone?' · '+u.phone:''}`)})}
       uFirst=false;
     },()=>{}));
