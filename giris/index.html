@@ -114,6 +114,7 @@ header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:1
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .btn.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}
 .btn.danger{color:var(--crit);border-color:var(--crit)}
+.tr-fotos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}.tr-fotos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;cursor:zoom-in;display:block}.tr-fotos img.big{grid-column:1/-1;aspect-ratio:auto;object-fit:contain;cursor:zoom-out}
 .btn.danger.armed{background:var(--crit);color:var(--panel)}
 #cancel.armed{background:var(--warn);border-color:var(--warn);color:#fff}
 .btn:disabled{opacity:.5;cursor:not-allowed}
@@ -966,6 +967,18 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
   </div>
 </div>
 
+<!-- Usta Bul kurulum hatırlatması -->
+<div class="sheet" id="setupask" hidden style="z-index:30">
+  <div class="inner" style="max-width:460px">
+    <div class="sheet-head"><h2>Usta Bul'da öne çıkın</h2><button class="x" id="sa-close" type="button" aria-label="Kapat">×</button></div>
+    <div style="display:grid;gap:10px">
+      <div id="sa-body"></div>
+      <div class="err" id="sa-err"></div>
+      <div class="actions"><button type="button" class="btn" id="sa-later">Sonra hatırlat</button><button type="button" class="btn primary" id="sa-save">Kaydet</button></div>
+    </div>
+  </div>
+</div>
+
 <!-- Hesabımı sil -->
 <div class="sheet" id="delsheet" hidden style="z-index:40">
   <div class="inner" style="max-width:460px">
@@ -1797,7 +1810,10 @@ function save(){
     if(!prevJob||prevJob.status!==data.status)tk.statusTimes={[data.status]:now};
     if(!prevJob)tk.statusTimes={[data.status]:now};
     // yeni iş: aynı linkteki eski işin bilgileri tamamen yenisiyle değişir
-    takipDoc(data.trackId).set(tk,prevJob?{merge:true}:{}).catch(()=>{});}
+    takipDoc(data.trackId).set(tk,prevJob?{merge:true}:{}).catch(()=>{});
+    // teslim alırken çekilen fotoğraflar müşterinin takip linkinde de görünür (ayrı kayıtta)
+    {const fk=x=>JSON.stringify((x&&x.fotos||[]).map(f=>f.t));if(!prevJob||fk(prevJob)!==fk(data)){const fs=(data.fotos||[]).slice(0,6).map(f=>f.d);const fr=fdb.doc('takipFoto/'+data.trackId);
+      if(fs.length)fr.set({ustaId:state.me.id,f:fs,updatedAt:now}).catch(()=>{});else fr.delete().catch(()=>{})}}}
   if(autoWaOn()&&data.phone){
     // Müşteriye WhatsApp yalnızca iş ilk açıldığında (takip linkiyle) açılır; sonraki durum değişiklikleri takip linkinde kendiliğinden görünür. Usta isterse fişten elle gönderir.
     let kind=null;if(!prevJob)kind=reused?null:'takip';
@@ -1811,7 +1827,7 @@ function del(){
   const b=$('#del');
   if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Silinsin mi? Evet, sil';return}
   const id=state.editing;closeSheet();
-  const jb=state.jobs.find(j=>j.id===id);if(jb&&jb.trackId&&state.track&&state.track[jb.id])takipDoc(jb.trackId).delete().catch(()=>{});
+  const jb=state.jobs.find(j=>j.id===id);if(jb&&jb.trackId&&state.track&&state.track[jb.id]){takipDoc(jb.trackId).delete().catch(()=>{});fdb.doc('takipFoto/'+jb.trackId).delete().catch(()=>{})}
   if(jb)stokFromJob(jb.items,[],id,jb.plate,'İş silindi, stoka geri döndü');
   jobsCol().doc(id).update({deleted:true,deletedAt:Date.now()}).catch(e=>toast('Silinemedi: '+authMsg(e)));toast('Silindi');
 }
@@ -2473,6 +2489,7 @@ async function selfDelete(uname,pass,errEl){
     const ps=await fdb.doc('ustalar/'+ustaId).get();
     if(!ps.exists||(ps.data().authUid||ustaId)!==uid)return fail('Bu hesap bulunamadı.');
     const p=ps.data();if(p.role==='admin')return fail('Yönetici hesabı buradan silinemez.');
+    try{const tf=await fdb.collection('takipFoto').where('ustaId','==',ustaId).get();for(const d of tf.docs)await d.ref.delete()}catch(_){}
     try{const tk=await fdb.collection('takip').where('ustaId','==',ustaId).get();for(let i=0;i<tk.docs.length;i+=400){const b=fdb.batch();tk.docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}}catch(_){}
     const bt=fdb.batch();
     bt.update(fdb.doc('ustalar/'+ustaId),{deleted:true,deletedAt:Date.now(),active:false,selfDeleted:true});
@@ -2507,7 +2524,7 @@ async function purgeSelfDeleted(){
     const cs=await fdb.collection('ciraklar').where('ustaId','==',id).get();
     for(const d of cs.docs){const c=d.data();const b=fdb.batch();if(c.authUid)b.delete(fdb.doc('auth/'+c.authUid));
       if(c.username){const l=await fdb.doc('logins/'+c.username).get();if(l.exists&&l.data().ustaId===id)b.delete(l.ref)}b.delete(d.ref);await b.commit()}
-    for(const c of ['takip','randevular','puanlar','yorumlar'])await delAll(fdb.collection(c).where('ustaId','==',id));
+    for(const c of ['takipFoto','takip','randevular','puanlar','yorumlar'])await delAll(fdb.collection(c).where('ustaId','==',id));
     const ts=await fdb.collection('talepler').where('ustaId','==',id).get();
     for(const d of ts.docs){await delAll(d.ref.collection('foto'));await d.ref.delete()}
     try{await fdb.doc('doluluk/'+id).delete()}catch(_){}
@@ -2583,6 +2600,32 @@ async function syncProfUntil(){if(!state.me||state.me.role!=='admin'||!navigator
   try{const ps=await fdb.collection('profiller').get();const by={};ps.docs.forEach(d=>by[d.id]=d);
     for(const u of state.users||[]){if(u.role!=='usta')continue;const d=by[u.uid];if(!d)continue;const want=u.untilMs||0;
       if((d.data().until??-1)!==want){try{await d.ref.update({until:want})}catch(e){console.warn('Usta Bul süre eşitleme',u.uid,e.code)}}}}catch(_){}}
+
+/* Usta Bul kurulum hatırlatması: profil, dükkân konumu ve günlük araç sınırı eksikse bir kez sorar (Sonra derse 3 gün sonra) */
+function setupAsk(p){try{
+  const me=state.me;if(!me||me.role!=='usta'||!usable0(me))return;
+  const k='ud.setupAsk.'+me.id;let last=0;try{last=+localStorage.getItem(k)||0}catch(_){}
+  if(Date.now()-last<3*864e5)return;
+  const noProf=!p;const defLoc=!!p&&(p.lat==null||(Math.abs(p.lat-36.787012)<1e-5&&Math.abs(p.lng-31.440667)<1e-5));const noCap=!!p&&!p.capacity;
+  if(!noProf&&!defLoc&&!noCap)return;
+  const snooze=()=>{try{localStorage.setItem(k,String(Date.now()))}catch(_){}$('#setupask').hidden=true};
+  let h='';
+  if(noProf)h+=`<p style="margin:0 0 8px">Usta Bul'da henüz profiliniz yok. Profil açınca yakınınızdaki müşteriler sizi bulur, arar, randevu ister.</p><div class="actions"><button type="button" class="btn primary" id="sa-prof">Profilimi aç</button></div>`;
+  if(defLoc)h+=`<fieldset><legend>Dükkân konumu</legend><p class="hint" style="margin:0 0 8px">Usta Bul'da dükkânınız şu an ilçe merkezinde görünüyor. Dükkândaysanız konumunuzu alalım, müşteri sizi haritada tam yerinde bulsun, yol tarifi alsın.</p><button type="button" class="btn" id="sa-gps">Dükkândayım, konumumu al</button> <span class="hint" id="sa-gpsinfo"></span></fieldset>`;
+  if(noCap)h+=`<fieldset><legend>Günlük araç sınırı</legend><label class="f">Günde en fazla kaç araç alırsınız?<input id="sa-cap" type="number" inputmode="numeric" min="1" max="50" placeholder="5"></label><p class="hint" style="margin:4px 0 0">Usta Bul'da “bugün 3 yer var” ya da “bugün dolu” diye görünür. Sonra Ayarlar'dan değiştirebilirsiniz.</p></fieldset>`;
+  $('#sa-body').innerHTML=h;$('#sa-err').textContent='';$('#sa-save').hidden=noProf&&!defLoc&&!noCap;$('#setupask').hidden=false;
+  $('#sa-close').onclick=$('#sa-later').onclick=snooze;
+  const pb=$('#sa-prof');if(pb)pb.onclick=()=>{snooze();$('#ub-edit').onclick()};
+  const gb=$('#sa-gps');if(gb)gb.onclick=()=>{const inf=$('#sa-gpsinfo');if(!navigator.geolocation){inf.textContent='Bu cihaz konum vermiyor.';return}inf.textContent='Konum alınıyor…';gb.disabled=true;
+    navigator.geolocation.getCurrentPosition(pos=>{profDoc(me.id).update({lat:+pos.coords.latitude.toFixed(6),lng:+pos.coords.longitude.toFixed(6),updatedAt:Date.now()})
+      .then(()=>{inf.innerHTML='<b style="color:var(--ok)">Konum kaydedildi ✔</b>';gb.textContent='Konum alındı'}).catch(ex=>{inf.textContent='Kaydedilemedi: '+authMsg(ex);gb.disabled=false})},
+      ()=>{inf.textContent='Konum izni verilmedi. Ayarlar > Usta Bul profilim bölümünden haritada dükkânınıza dokunabilirsiniz.';gb.disabled=false},{enableHighAccuracy:true,timeout:15000})};
+  $('#sa-save').onclick=async()=>{const ci=$('#sa-cap');
+    if(ci&&ci.value){const cap=parseInt(ci.value,10);if(!(cap>=1&&cap<=50)){$('#sa-err').textContent='1 ile 50 arasında bir sayı yazın.';return}
+      try{await profDoc(me.id).update({capacity:cap,updatedAt:Date.now()});state.myCap=cap;const sc=$('#set-cap');if(sc)sc.value=cap;state.lastBusy=undefined;syncBusy()}catch(ex){$('#sa-err').textContent='Kaydedilemedi: '+authMsg(ex);return}}
+    snooze();toast('Kaydedildi')};
+}catch(_){}}
+function usable0(u){return u.active!==false&&(!u.untilMs||u.untilMs>Date.now())}
 // Kayıtta girilen adresle profili aç (haritadaki yer kendiliğinden bulunur)
 async function profFromSignup(id,a,base){
   if(!a.city&&!a.address)return;
@@ -2714,7 +2757,7 @@ function syncBusy(){
 function subRandevu(){
   const me=state.me;state.randevu=[];
   if(me.role!=='usta')return;
-  profDoc(me.id).get().then(s=>{state.myProfOk=s.exists;if(s.exists){state.lastBusy=s.data().busy;state.myCap=s.data().capacity||'';const sc=$('#set-cap');if(sc)sc.value=state.myCap;syncBusy()}}).catch(()=>{});
+  profDoc(me.id).get().then(s=>{state.myProfOk=s.exists;if(s.exists){state.lastBusy=s.data().busy;state.myCap=s.data().capacity||'';const sc=$('#set-cap');if(sc)sc.value=state.myCap;syncBusy()}setTimeout(()=>setupAsk(s.exists?s.data():null),2500)}).catch(()=>{});
   subs.push(fdb.collection('randevular').where('ustaId','==',me.id).onSnapshot(sn=>{
     const prev=new Set((state.randevu||[]).map(r=>r.id));const first=!state.rvLoaded;state.rvLoaded=true;
     state.randevu=sn.docs.map(d=>({id:d.id,...d.data()}));
@@ -3651,13 +3694,18 @@ function renderTrack(t){
     ${(t.nextDate||t.nextKm)?`<div class="tr-next"><small class="hint">Sonraki bakım</small><b>${t.nextDate?new Date(t.nextDate).toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'}):''}${t.nextDate&&t.nextKm?' veya ':''}${t.nextKm?Number(t.nextKm).toLocaleString('tr-TR')+' km':''}</b><small class="hint">hangisi önce gelirse</small></div>`:''}
     ${(t.hist||[]).length?`<div><small class="hint">Araç geçmişi · bu serviste yapılan önceki işler</small><div class="tr-hist">${t.hist.map(h=>`<div><div class="hd"><b>${h.at?new Date(h.at).toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}):''}</b>${h.km?`<span>${Number(h.km).toLocaleString('tr-TR')} km</span>`:''}<span class="n">${tl(h.total||0)}</span></div><div class="hint">${(h.items||[]).map(esc).join(', ')||'-'}</div></div>`).join('')}</div></div>`:''}
     ${t.status==='onay'?(t.custApproved?'<div class="tr-big" style="--sc:var(--ok)">Onayınız alındı<small>Ustamız işe başlayacak.</small></div>':'<button class="btn primary" id="tr-approve" style="padding:14px;font-size:1.05rem;justify-content:center">Fiyatı onaylıyorum, işe başlayın</button>'):''}
+    <div id="tr-fotos"></div>
     ${tel?`<div class="actions"><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(fmtPlate(t.plate)+' plakalı aracım hakkında yazıyorum.')}">WhatsApp'tan yaz</a><a class="btn" href="tel:+${tel}">Ara: ${esc(t.shopPhone)}</a></div>`:''}
     <div class="actions tr-noprint"><button type="button" class="btn" id="tr-print"><svg class="ic in" aria-hidden="true"><use href="#i-doc"/></svg>PDF olarak kaydet / yazdır</button></div>
     <p class="hint tr-noprint" style="margin:0">Bu linki saklayın: aylar sonra da açılır, yapılan işleri ve kilometreyi buradan görürsünüz.</p>`;
   {const pb=$('#tr-print');if(pb)pb.onclick=()=>{document.body.classList.add('tr-printing');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('tr-printing'),500)},50)}}
   const ap=$('#tr-approve');if(ap)ap.onclick=()=>{ap.disabled=true;ap.textContent='Gönderiliyor…';takipDoc(state.trackToken).update({custApproved:true,custApprovedAt:Date.now()}).catch(()=>{ap.disabled=false;ap.textContent='Tekrar deneyin'})};
   renderRate(t);
+  if(state.trFotos===undefined){state.trFotos=null;fdb.doc('takipFoto/'+state.trackToken).get().then(s=>{state.trFotos=s.exists?(s.data().f||[]):[];paintTrFotos()}).catch(()=>{state.trFotos=[]})}else paintTrFotos();
 }
+function paintTrFotos(){const el=$('#tr-fotos');if(!el)return;const F=state.trFotos||[];
+  el.innerHTML=F.length?`<small class="hint">Teslim alırken çekilen fotoğraflar · büyütmek için dokunun</small><div class="tr-fotos">${F.map((d,i)=>`<img src="${d}" alt="Araç fotoğrafı ${i+1}" loading="lazy">`).join('')}</div>`:'';
+  el.querySelectorAll('img').forEach(im=>im.onclick=()=>im.classList.toggle('big'))}
 
 /* ---------- QR ile gelen link ---------- */
 (function readHash(){
