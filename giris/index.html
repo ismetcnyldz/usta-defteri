@@ -500,6 +500,7 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
     <div id="l-renew" hidden></div>
     <button class="btn primary" id="l-btn" type="submit">Giriş yap</button>
     <p class="hint">Şifrenizi unuttuysanız destek hattını arayın.</p>
+    <p class="hint" style="margin-top:4px"><button type="button" id="go-del" style="background:none;border:0;padding:0;font:inherit;color:var(--muted);text-decoration:underline;cursor:pointer">Hesabımı silmek istiyorum</button></p>
     <div class="signup-cta"><span>Hesabınız yok mu?</span><button type="button" class="btn" id="go-signup">1 ay ücretsiz deneyin</button></div>
   </form>
 </section>
@@ -965,6 +966,23 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
   </div>
 </div>
 
+<!-- Hesabımı sil -->
+<div class="sheet" id="delsheet" hidden style="z-index:40">
+  <div class="inner" style="max-width:460px">
+    <div class="sheet-head"><h2>Hesabımı sil</h2><button class="x" id="del-close" type="button" aria-label="Kapat">×</button></div>
+    <form id="del-form" autocomplete="off">
+      <p class="hint" style="margin:0 0 10px">Hesabınız hemen kapanır, Usta Bul'dan kaldırılır ve bir daha giriş yapılamaz. İş, kasa, stok, veresiye kayıtlarınız, personel hesaplarınız ve müşteri takip linkleriniz kalıcı olarak silinir. Bu işlem geri alınamaz. Silmeden önce Ayarlar &gt; Kayıtlarım'dan kendi kopyanızı indirebilirsiniz.</p>
+      <div style="display:grid;gap:10px">
+        <label class="f" id="del-ulab">Kullanıcı adı<input id="del-user" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+        <label class="f">Şifre<input id="del-pass" type="password" autocomplete="current-password" required></label>
+        <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="del-ok" required style="margin-top:3px"> Hesabımın ve bütün kayıtlarımın kalıcı olarak silineceğini anladım.</label>
+        <div class="err" id="del-err"></div>
+        <div class="actions"><button type="button" class="btn" id="del-cancel">Vazgeç</button><button type="submit" class="btn danger" id="del-btn">Hesabımı kalıcı olarak sil</button></div>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- Ayarlar -->
 <div class="sheet" id="pwsheet" hidden>
   <div class="inner" style="max-width:460px">
@@ -1018,6 +1036,11 @@ if(document.readyState==='complete')go();else window.addEventListener('load',go)
         </div>
       </fieldset>
     </form>
+    <fieldset id="del-box" hidden>
+      <legend>Hesabı sil</legend>
+      <p class="hint" style="margin:0 0 8px">Hesabınızı ve bütün kayıtlarınızı kalıcı olarak silebilirsiniz.</p>
+      <button type="button" class="btn danger" id="del-open">Hesabımı sil</button>
+    </fieldset>
   </div>
 </div>
 
@@ -2430,6 +2453,69 @@ async function myBackup(kind){
   }catch(e){info.textContent='Yedek alınamadı: '+authMsg(e)}
 }
 $('#my-bk-xls').onclick=()=>myBackup('xls');$('#my-bk-json').onclick=()=>myBackup('json');
+/* ---------- Hesabımı sil (Google Play ve App Store şartı) ---------- */
+async function selfDelete(uname,pass,errEl){
+  errEl.textContent='';
+  if(!navigator.onLine){errEl.textContent='Hesap silmek için internet gerekli.';return false}
+  if(!pass){errEl.textContent='Şifrenizi yazın.';return false}
+  let u=auth.currentUser,signedHere=false;state.deleting=true;
+  const fail=async m=>{errEl.textContent=m;state.deleting=false;if(signedHere){try{await auth.signOut()}catch(_){}}return false};
+  try{
+    if(u){await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,pass))}
+    else{const n=normUser(uname||'');if(!n)return fail('Kullanıcı adını yazın.');
+      let email=toEmail(n);try{const L=await fdb.doc('logins/'+n).get();if(L.exists&&L.data().email)email=L.data().email}catch(_){}
+      await auth.signInWithEmailAndPassword(email,pass);u=auth.currentUser;signedHere=true}
+  }catch(ex){return fail(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(ex.code||'')?'Kullanıcı adı veya şifre yanlış.':authMsg(ex))}
+  try{
+    const uid=u.uid;let ustaId=uid,role='usta';
+    const A=await fdb.doc('auth/'+uid).get();if(A.exists){ustaId=A.data().ustaId||uid;role=A.data().role||'usta'}
+    if(role==='cirak')return fail('Personel hesabını ustanız siler. Ustanızla görüşün.');
+    const ps=await fdb.doc('ustalar/'+ustaId).get();
+    if(!ps.exists||(ps.data().authUid||ustaId)!==uid)return fail('Bu hesap bulunamadı.');
+    const p=ps.data();if(p.role==='admin')return fail('Yönetici hesabı buradan silinemez.');
+    try{const tk=await fdb.collection('takip').where('ustaId','==',ustaId).get();for(let i=0;i<tk.docs.length;i+=400){const b=fdb.batch();tk.docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}}catch(_){}
+    const bt=fdb.batch();
+    bt.update(fdb.doc('ustalar/'+ustaId),{deleted:true,deletedAt:Date.now(),active:false,selfDeleted:true});
+    if(p.username){const L=await fdb.doc('logins/'+p.username).get();if(L.exists&&L.data().ustaId===ustaId)bt.delete(L.ref)}
+    if(A.exists)bt.delete(A.ref);
+    const P=await fdb.doc('profiller/'+ustaId).get();if(P.exists)bt.delete(P.ref);
+    const F=await fdb.doc('profFoto/'+ustaId).get();if(F.exists)bt.delete(F.ref);
+    await bt.commit();
+    try{await u.delete()}catch(_){try{await auth.signOut()}catch(__){}}
+    return true;
+  }catch(ex){return fail('Silinemedi: '+authMsg(ex))}
+}
+function openDel(fromApp){$('#del-form').reset();$('#del-err').textContent='';$('#del-ulab').hidden=!!fromApp;$('#delsheet').hidden=false}
+$('#go-del').onclick=()=>openDel(false);
+$('#del-open').onclick=()=>{$('#pwsheet').hidden=true;openDel(true)};
+$('#del-close').onclick=$('#del-cancel').onclick=()=>{$('#delsheet').hidden=true};
+$('#del-form').addEventListener('submit',async e=>{
+  e.preventDefault();const b=$('#del-btn');b.disabled=true;b.textContent='Siliniyor…';
+  const ok=await selfDelete($('#del-user').value,$('#del-pass').value,$('#del-err'));
+  if(ok){try{sessionStorage.setItem('ud.deleted','1')}catch(_){}location.reload();return}
+  b.disabled=false;b.textContent='Hesabımı kalıcı olarak sil';
+});
+try{if(sessionStorage.getItem('ud.deleted')){sessionStorage.removeItem('ud.deleted');setTimeout(()=>{const e=$('#l-err');if(e)e.textContent='Hesabınız ve kayıtlarınız silindi. Usta Defteri\'ni kullandığınız için teşekkür ederiz.'},2500)}}catch(_){}
+/* yönetici açıkken: kendi hesabını silen ustaların kalan kayıtlarını kalıcı temizle */
+let purging=false;
+async function purgeSelfDeleted(){
+  if(purging||!state.me||state.me.role!=='admin'||!navigator.onLine)return;
+  const L=(state.allUsers||[]).filter(u=>u.selfDeleted&&!u.purgedAt);if(!L.length)return;purging=true;
+  const delAll=async q=>{const s=await q.get();for(let i=0;i<s.docs.length;i+=400){const b=fdb.batch();s.docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}};
+  for(const u of L){const id=u.uid;try{
+    for(const c of ['jobs','kasa','stok','stokhar','borclar','meta'])await delAll(fdb.collection('users/'+id+'/'+c));
+    const cs=await fdb.collection('ciraklar').where('ustaId','==',id).get();
+    for(const d of cs.docs){const c=d.data();const b=fdb.batch();if(c.authUid)b.delete(fdb.doc('auth/'+c.authUid));
+      if(c.username){const l=await fdb.doc('logins/'+c.username).get();if(l.exists&&l.data().ustaId===id)b.delete(l.ref)}b.delete(d.ref);await b.commit()}
+    for(const c of ['takip','randevular','puanlar','yorumlar'])await delAll(fdb.collection(c).where('ustaId','==',id));
+    const ts=await fdb.collection('talepler').where('ustaId','==',id).get();
+    for(const d of ts.docs){await delAll(d.ref.collection('foto'));await d.ref.delete()}
+    try{await fdb.doc('doluluk/'+id).delete()}catch(_){}
+    await fdb.doc('ustalar/'+id).update({purgedAt:Date.now(),phone:null,shopPhone:null,email:null,pass:null});
+  }catch(ex){console.warn('Hesap temizliği yarım kaldı',id,ex)}}
+  purging=false;
+}
+
 
 /* yönetici: fiyatlar ve ödeme bilgisi */
 function fillPrices(){const s=state.setup||{};const nv=v=>v?String(v).replace('.',','):'';
@@ -3155,6 +3241,7 @@ async function doSetup(e){
   finally{b.disabled=false;b.textContent='Yönetici hesabını oluştur'}
 }
 async function handleUser(u){
+  if(state.deleting)return;
   stopSubs();state.me=null;state.jobs=[];state.users=[];state.loading=true;
   if(!u){
     let setupDone=true;
@@ -3239,7 +3326,7 @@ function startApp(){
     $('#u-pass').value=genPass();
     let uFirst=true;
     subs.push(fdb.collection('ustalar').orderBy('createdAt','desc').onSnapshot(snap=>{
-      state.allUsers=snap.docs.map(d=>({uid:d.id,...d.data()}));state.users=state.allUsers.filter(u=>!u.deleted);renderUsers();
+      state.allUsers=snap.docs.map(d=>({uid:d.id,...d.data()}));state.users=state.allUsers.filter(u=>!u.deleted);renderUsers();setTimeout(purgeSelfDeleted,3000);
       if(!uFirst&&!snap.metadata.hasPendingWrites){snap.docChanges().forEach(ch=>{const u=ch.doc.data();if(ch.type==='added'&&u.selfSignup&&u.role==='usta')notify('Yeni usta kaydı',`${u.name||u.username}${u.shop?' · '+u.shop:''}${u.phone?' · '+u.phone:''}`)})}
       uFirst=false;
     },()=>{}));
@@ -3686,7 +3773,7 @@ $('#setup-form').addEventListener('submit',doSetup);
 $('#u-form').addEventListener('submit',createUsta);
 $('#u-gen').onclick=()=>{$('#u-pass').value=genPass()};
 $('#btn-out').onclick=async()=>{const b=$('#btn-out');if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Çıkılsın mı?';setTimeout(()=>{b.classList.remove('armed');b.textContent='Çıkış'},3000);return}await auth.signOut()};
-$('#btn-set').onclick=()=>{renderSub();renderNotifBtn();$('#mybk-box').hidden=isCirak();$('#my-bk-info').textContent='';$('#set-autowa').checked=autoWaOn();$('#pw-form').reset();$('#pw-err').textContent='';$('#set-shop').value=state.shop;$('#set-phone').value=state.shopPhone;$('#pwsheet').hidden=false;renderUbBox()};
+$('#btn-set').onclick=()=>{renderSub();renderNotifBtn();$('#mybk-box').hidden=isCirak();$('#my-bk-info').textContent='';$('#set-autowa').checked=autoWaOn();$('#pw-form').reset();$('#pw-err').textContent='';$('#set-shop').value=state.shop;$('#set-phone').value=state.shopPhone;$('#pwsheet').hidden=false;renderUbBox();$('#del-box').hidden=!(state.me&&state.me.role==='usta')};
 $('#pw-close').onclick=()=>$('#pwsheet').hidden=true;
 $('#set-autowa').addEventListener('change',e=>{try{localStorage.setItem('usta.autoWa',e.target.checked?'1':'0')}catch(x){}toast(e.target.checked?'WhatsApp otomatik açılacak':'WhatsApp otomatik açılmayacak')});
 $('#pw-form').addEventListener('submit',async e=>{
