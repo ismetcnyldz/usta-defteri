@@ -7,16 +7,22 @@ settings:
   base:
     DEVELOPMENT_TEAM: NT82X54TCY
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "1.0"
+    MARKETING_VERSION: "1.1"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
+packages:
+  RevenueCat:
+    url: https://github.com/RevenueCat/purchases-ios-spm.git
+    from: 5.0.0
 targets:
   UstaDefteri:
     type: application
     platform: iOS
     sources:
       - App
+    dependencies:
+      - package: RevenueCat
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.ustadefteri.app

@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setHorizontalScrollBarEnabled(false);
         CookieManager.getInstance().setAcceptCookie(true);
+        web.addJavascriptInterface(new Pay(this, web), "UDPay");
 
         web.setWebViewClient(new WebViewClient() {
             @Override

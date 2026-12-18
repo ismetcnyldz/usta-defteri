@@ -2333,20 +2333,58 @@ function stokFromJob(oldItems,newItems,jobId,plate,note){
   return short}
 
 /* ---------- Üyelik, abonelik ve yedek ---------- */
-const PLANS={deneme:'Deneme',aylik:'Aylık',yillik:'Yıllık',omur:'Süresiz'};
+const PLANS={deneme:'Deneme',aylik:'Aylık',yillik:'Yıllık',omur:'Süresiz',abone:'Abonelik'};
 const TRIAL_DAYS=30;
 // Ödeme şimdilik kapalı: fiyat/IBAN gösterilmez, süre WhatsApp üzerinden yönetici tarafından uzatılır
 // Mağaza sürümü (App Store / Google Play kabuğu): uygulama içinde fiyat ve IBAN gösterilmez
 const STORE=(()=>{try{return !!window.UD_STORE||/UstaDefteri(IOS|Android)/.test(navigator.userAgent)||!!localStorage.getItem('ud.store')}catch(_){return false}})();
 const PAYMENTS=!STORE;
 if(!PAYMENTS){document.querySelectorAll('.pay-only').forEach(e=>e.hidden=true);document.querySelectorAll('details.free-ext').forEach(d=>{d.open=true;d.querySelector('summary').textContent='Süreyi uzat (ücretsiz)'})}
+/* ---------- Mağaza aboneliği (App Store / Google Play, RevenueCat) ---------- */
+const STORE_OS=(()=>{try{const s=window.UD_STORE||localStorage.getItem('ud.store')||'';if(s)return s;return /UstaDefteriIOS/.test(navigator.userAgent)?'ios':/UstaDefteriAndroid/.test(navigator.userAgent)?'android':''}catch(_){return''}})();
+function hasBridge(){return !!((window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.udpay)||window.UDPay)}
+function udNative(msg){if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.udpay){window.webkit.messageHandlers.udpay.postMessage(msg);return true}
+  if(window.UDPay){window.UDPay.post(JSON.stringify(msg));return true}return false}
+const STORE_PRICE={aylik:'₺249,99',yillik:'₺2.499,99'};
+window.udPrices=p=>{try{if(p&&p.aylik)STORE_PRICE.aylik=p.aylik;if(p&&p.yillik)STORE_PRICE.yillik=p.yillik;document.querySelectorAll('[data-sp]').forEach(e=>{e.textContent=STORE_PRICE[e.dataset.sp]||e.textContent})}catch(_){}};
+let payWait=null;
+window.udPayDone=r=>{const w=payWait;payWait=null;document.querySelectorAll('.sbuy').forEach(b=>b.disabled=false);
+  if(!r||r.cancelled)return;if(!r.ok){toast(r.error||'Satın alma tamamlanamadı');return}
+  const until=+r.until||0;if(until>Date.now()){toast('Aboneliğiniz açıldı. Teşekkürler!');applyStoreUntil(until,w&&w.uid)}else if(w&&w.restore)toast('Bu hesapta etkin abonelik bulunamadı')};
+function storeUid(){return(state.me&&state.me.role==='usta'&&state.me.uid)||window.PENDING_UID||''}
+// RevenueCat'te etkin abonelik varsa bitiş tarihini (ms) döndürür; yoksa 0
+async function rcUntil(uid){const k=(window.UD_RC||{})[STORE_OS==='ios'?'ios':'android'];if(!k||!uid)return 0;
+  try{const r=await fetch('https://api.revenuecat.com/v1/subscribers/'+encodeURIComponent(uid),{headers:{Authorization:'Bearer '+k}});if(!r.ok)return 0;
+    const j=await r.json();const e=((j.subscriber||{}).entitlements||{}).premium;if(!e)return 0;
+    if(!e.expires_date)return 4102444800000;const ms=Date.parse(e.expires_date);return ms>Date.now()?ms:0}catch(_){return 0}}
+async function applyStoreUntil(until,uid){
+  if(state.me&&state.me.role==='usta'&&(!uid||uid===state.me.uid)){
+    if(!state.me.untilMs||until>state.me.untilMs){state.me.untilMs=until;state.me.plan='abone'}
+    try{await fdb.doc('ustalar/'+state.me.id).update({untilMs:until,plan:'abone',active:true})}catch(_){}
+    try{renderLic();renderSub()}catch(_){}return}
+  location.reload()}
+document.addEventListener('click',e=>{const b=e.target.closest('.sbuy');if(!b)return;const uid=storeUid();
+  if(!uid){toast('Önce giriş yapın');return}if(!navigator.onLine){toast('Abonelik için internet gerekli');return}
+  const restore=b.dataset.plan==='restore';payWait={uid,restore};document.querySelectorAll('.sbuy').forEach(x=>x.disabled=true);
+  if(!udNative(restore?{action:'restore',uid}:{action:'buy',plan:b.dataset.plan,uid})){payWait=null;document.querySelectorAll('.sbuy').forEach(x=>x.disabled=false);toast('Uygulamayı güncelleyin')}});
+function storeRenewHtml(){
+  if(!hasBridge())return`<p class="hint" style="margin:0">Abone olmak için uygulamayı mağazadan güncelleyin. Kayıtlarınız silinmez.</p>`;
+  udNative({action:'prices'});
+  const manage=STORE_OS==='ios'?'https://apps.apple.com/account/subscriptions':'https://play.google.com/store/account/subscriptions?package=net.ustadefteri.app';
+  return`<div class="plans"><div><span>Aylık</span><b data-sp="aylik">${STORE_PRICE.aylik}</b></div><div><span>Yıllık <small class="hint">(2 ay bedava)</small></span><b data-sp="yillik">${STORE_PRICE.yillik}</b></div></div>
+    <button type="button" class="btn primary sbuy" data-plan="aylik">Aylık abone ol</button>
+    <button type="button" class="btn primary sbuy" data-plan="yillik">Yıllık abone ol</button>
+    <button type="button" class="btn sbuy" data-plan="restore">Satın alımları geri yükle</button>
+    <p class="hint" style="margin:0">Ödeme ${STORE_OS==='ios'?'Apple Kimliğinizden':'Google Play hesabınızdan'} alınır. Abonelik, dönem bitmeden en az 24 saat önce iptal edilmezse aynı fiyattan kendiliğinden yenilenir. İptal ve yönetim: <a href="${manage}" target="_blank" rel="noopener">${STORE_OS==='ios'?'App Store':'Google Play'} abonelikleri</a>. <a href="https://ustadefteri.net/sozlesme.html" target="_blank" rel="noopener">Kullanım koşulları</a> · <a href="https://ustadefteri.net/gizlilik.html" target="_blank" rel="noopener">Gizlilik</a></p>`}
+async function storeRefresh(){const me=state.me;if(!STORE||!me||me.role!=='usta'||!me.untilMs)return;const u=await rcUntil(me.uid);if(u&&u>me.untilMs)applyStoreUntil(u,me.uid)}
 function planOf(u){if(!u)return'';if(u.plan)return u.plan;return u.untilMs?'':'omur'}
 function planLabel(u){const p=planOf(u);return PLANS[p]||'Süreli'}
 state.setup={};
 function priceTxt(v){return v?tl(v):''}
 function renewHtml(username){
   const s=state.setup||{};const rows=[];
-  if(!PAYMENTS){const w=s.supportPhone?`https://wa.me/${waNum(s.supportPhone)}?text=${encodeURIComponent('Merhaba, Usta Defteri kullanım süremi uzatmak istiyorum.'+(username?' Kullanıcı adım: '+username:''))}`:'';
+  if(!PAYMENTS)return storeRenewHtml();
+  if(false){const w=s.supportPhone?`https://wa.me/${waNum(s.supportPhone)}?text=${encodeURIComponent('Merhaba, Usta Defteri kullanım süremi uzatmak istiyorum.'+(username?' Kullanıcı adım: '+username:''))}`:'';
     return w?`<a class="btn wa" href="${w}" target="_blank" rel="noopener">WhatsApp'tan yazın · ${esc(s.supportPhone)}</a>`:''}
   if(s.priceM)rows.push(`<div><span>Aylık</span><b>${priceTxt(s.priceM)}</b></div>`);
   if(s.priceY){const sv=s.priceM?s.priceM*12-s.priceY:0;rows.push(`<div><span>Yıllık${sv>0?' <small class="hint">('+priceTxt(sv)+' kazançlı)</small>':''}</span><b>${priceTxt(s.priceY)}</b></div>`)}
@@ -2402,7 +2440,7 @@ function renderSub(){
   const left=me.untilMs?Math.ceil((me.untilMs-Date.now())/864e5):null;
   $('#sub-body').innerHTML=`<div class="subline"><span class="pill" style="color:${p==='deneme'?'var(--warn)':'var(--ok)'}">${planLabel(me)}</span>
     <span>${me.untilMs?`Bitiş: <b>${new Date(me.untilMs).toLocaleDateString('tr-TR')}</b> (${left} gün)`:'<b>Süresiz</b>'}</span></div>
-    ${p==='omur'||!me.untilMs?'<p class="hint" style="margin:8px 0 0">Üyeliğiniz süresiz. Teşekkürler!</p>':`<p class="hint" style="margin:8px 0">${PAYMENTS?'Üyeliği uzatmak için ödemeyi yapın ve bize haber verin; hesabınız aynı gün uzatılır.':'Süreniz dolmadan bize WhatsApp\'tan yazın, hesabınızı uzatalım.'} Kayıtlarınız hiçbir zaman silinmez.</p>${renewHtml(me.username)}`}`;
+    ${p==='omur'||!me.untilMs?'<p class="hint" style="margin:8px 0 0">Üyeliğiniz süresiz. Teşekkürler!</p>':`<p class="hint" style="margin:8px 0">${PAYMENTS?'Üyeliği uzatmak için ödemeyi yapın ve bize haber verin; hesabınız aynı gün uzatılır.':'Aboneliğinizi aşağıdan başlatabilir ya da yönetebilirsiniz.'} Kayıtlarınız hiçbir zaman silinmez.</p>${renewHtml(me.username)}`}`;
 }
 
 /* ayarlar: kayıtlarımı indir */
@@ -3311,6 +3349,7 @@ async function handleUser(u){
     try{const c=await fdb.doc('ciraklar/'+ad.cirakId).get();cd=c.exists?c.data():false}catch(e){cd=/permission/.test(e.code||'')?false:null}
     try{const x=await fdb.doc('ustalar/'+ustaId).get();up=x.exists?x.data():false}catch(e){up=/permission/.test(e.code||'')?false:null}
     if(cd===false||(cd&&(!cd.active||cd.authUid!==u.uid))){await auth.signOut();show('login');$('#l-err').textContent='Personel hesabınız kapatılmış veya şifreniz değiştirilmiş. Ustanızla görüşün.';return}
+    if(up&&up.untilMs&&up.untilMs<Date.now()){const rc=await rcUntil(up.authUid||ustaId);if(rc)up.untilMs=rc}
     if(up===false||(up&&(!up.active||(up.untilMs&&up.untilMs<Date.now())))){await auth.signOut();show('login');$('#l-err').textContent='Ustanızın hesabı şu an kapalı. Ustanızla görüşün.';return}
     state.me={role:'cirak',uid:u.uid,id:ustaId,cirakId:ad.cirakId,name:(cd&&cd.name)||'Personel',username:(cd&&cd.username)||'',ustaName:(up&&up.name)||'',shop:(up&&up.shop)||'',shopPhone:(up&&up.shopPhone)||''};
     startApp();return;
@@ -3318,11 +3357,13 @@ async function handleUser(u){
   for(let i=0;i<3;i++){try{const s=await fdb.doc('ustalar/'+ustaId).get();prof=s.exists?s.data():false;break}catch(e){prof=/permission/.test(e.code||'')?false:null;if(prof===false)break;await new Promise(r=>setTimeout(r,1500))}}
   if(prof===null&&ustaId===u.uid&&!(ad&&ad.ustaId)){await auth.signOut();show('login');$('#l-err').textContent='İnternet bağlantısı zayıf, hesabınız açılamadı. Bağlantınızı kontrol edip tekrar giriş yapın.';return}
   if(prof&&(prof.authUid||ustaId)!==u.uid)prof=false;
+  if(prof&&prof.role!=='admin'&&prof.untilMs&&prof.untilMs<Date.now()){const rc=await rcUntil(u.uid);if(rc){prof.untilMs=rc;prof.plan='abone';try{await fdb.doc('ustalar/'+ustaId).update({untilMs:rc,plan:'abone',active:true})}catch(_){}}}
   if(prof&&prof.role!=='admin'&&prof.untilMs&&prof.untilMs<Date.now()){
-    await auth.signOut();show('login');let sp='';try{sp=((await fdb.doc('meta/setup').get()).data()||{}).supportPhone||''}catch(e){}
+    if(STORE){window.PENDING_UID=u.uid}else await auth.signOut();show('login');let sp='';try{sp=((await fdb.doc('meta/setup').get()).data()||{}).supportPhone||''}catch(e){}
     try{state.setup=(await fdb.doc('meta/setup').get()).data()||{}}catch(e){}
-    $('#l-err').textContent=(prof.plan==='deneme'?'Ücretsiz kullanım süreniz ':'Üyelik süreniz ')+new Date(prof.untilMs).toLocaleDateString('tr-TR')+' tarihinde doldu. Kayıtlarınız duruyor; '+(PAYMENTS?'abone olunca':'bize yazın, hesabınız uzatılınca')+' kaldığınız yerden devam edersiniz.'+(sp?' Destek: '+sp:'');
-    const rn=$('#l-renew');rn.innerHTML=renewHtml(prof.username);rn.hidden=!rn.textContent.trim();return;
+    $('#l-err').textContent=(prof.plan==='deneme'?'Ücretsiz kullanım süreniz ':'Üyelik süreniz ')+new Date(prof.untilMs).toLocaleDateString('tr-TR')+' tarihinde doldu. Kayıtlarınız duruyor; '+(PAYMENTS?'abone olunca':'abone olunca')+' kaldığınız yerden devam edersiniz.'+(sp&&PAYMENTS?' Destek: '+sp:'');
+    const rn=$('#l-renew');rn.innerHTML=renewHtml(prof.username)+(STORE?'<button type="button" class="btn" id="l-other">Başka hesapla giriş yap</button>':'');rn.hidden=!rn.textContent.trim();
+    const lo=$('#l-other');if(lo)lo.onclick=async()=>{window.PENDING_UID='';try{await auth.signOut()}catch(_){}rn.hidden=true;$('#l-err').textContent=''};return;
   }
   if(prof===false||(prof&&!prof.active)){
     await auth.signOut();show('login');
@@ -3332,7 +3373,7 @@ async function handleUser(u){
   startApp();
 }
 function startApp(){
-  const me=state.me;
+  const me=state.me;window.PENDING_UID='';setTimeout(storeRefresh,1500);
   if(me.role==='usta')setTimeout(syncMyUntil,4000);
   {const bo=$('#btn-out');bo.classList.remove('armed');bo.textContent='Çıkış'}
   const cir=me.role==='cirak';

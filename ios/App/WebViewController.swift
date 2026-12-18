@@ -7,6 +7,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let home = URL(string: "https://ustadefteri.net/giris/?app=ios")!
     private let appHost = "ustadefteri.net"
     private var web: WKWebView!
+    private let pay = Pay()
     private let offline = UIStackView()
     private let dark = UIColor(red: 0.059, green: 0.082, blue: 0.102, alpha: 1)
 
@@ -33,8 +34,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             document.documentElement.style.overflowX='hidden';})();
             """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
         cfg.userContentController.addUserScript(noZoom)
+        cfg.userContentController.add(pay, name: "udpay")
 
         web = WKWebView(frame: .zero, configuration: cfg)
+        pay.web = web
         web.navigationDelegate = self
         web.uiDelegate = self
         web.isOpaque = false
