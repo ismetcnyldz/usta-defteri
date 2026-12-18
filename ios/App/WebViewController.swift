@@ -3,7 +3,7 @@ import WebKit
 
 /// Usta Defteri uygulama kabuğu: ustadefteri.net/giris ekranını tam ekran gösterir.
 /// Dış bağlantılar (WhatsApp, telefon, harita) ilgili uygulamada açılır.
-final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate {
     private let home = URL(string: "https://ustadefteri.net/giris/?app=ios")!
     private let appHost = "ustadefteri.net"
     private var web: WKWebView!
@@ -24,6 +24,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let flag = WKUserScript(source: "window.UD_STORE='ios';try{localStorage.setItem('ud.store','ios')}catch(e){}",
                                 injectionTime: .atDocumentStart, forMainFrameOnly: true)
         cfg.userContentController.addUserScript(flag)
+        // Yakınlaştırmayı kapat: kutuya dokununca ya da iki parmakla sayfa büyüyüp kaymasın
+        let noZoom = WKUserScript(source: """
+            (function(){var m=document.querySelector('meta[name=viewport]');
+            if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m)}
+            m.content='width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
+            document.addEventListener('gesturestart',function(e){e.preventDefault()},{passive:false});
+            document.documentElement.style.overflowX='hidden';})();
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        cfg.userContentController.addUserScript(noZoom)
 
         web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
@@ -32,6 +41,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         web.backgroundColor = dark
         web.scrollView.backgroundColor = dark
         web.scrollView.bounces = false
+        web.scrollView.delegate = self
+        web.scrollView.pinchGestureRecognizer?.isEnabled = false
+        web.scrollView.showsHorizontalScrollIndicator = false
         web.allowsBackForwardNavigationGestures = true
         web.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(web)
@@ -85,6 +97,20 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func showOffline() {
         web.isHidden = true
         offline.isHidden = false
+    }
+
+    // MARK: Yakınlaştırma kapalı
+
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        scrollView.pinchGestureRecognizer?.isEnabled = false
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView.contentOffset.x != 0 { scrollView.contentOffset.x = 0 }   // yana kayma olmasın
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.scrollView.setZoomScale(1, animated: false)
     }
 
     // MARK: Gezinme
