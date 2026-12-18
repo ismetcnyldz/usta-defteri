@@ -4,6 +4,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -42,3 +44,9 @@ jobs:
           path: |
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/apk/release/*.apk
+      - name: Ciktiyi dala koy
+        run: |
+          mkdir out && cp android/app/build/outputs/bundle/release/*.aab out/ && cp android/app/build/outputs/apk/release/*.apk out/
+          cd out && git init -q -b android-cikti && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "cikti ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" android-cikti
