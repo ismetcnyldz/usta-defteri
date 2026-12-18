@@ -21,8 +21,8 @@ jobs:
       - name: Arşivle
         working-directory: ios
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: MPQXWKVTPF
+          ASC_ISSUER_ID: 260bbe43-bf7f-4203-bdb1-fe90cdf79def
         run: |
           xcodebuild -project UstaDefteri.xcodeproj -scheme UstaDefteri -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/UstaDefteri.xcarchive" \
@@ -34,8 +34,8 @@ jobs:
       - name: App Store Connect'e yükle
         working-directory: ios
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: MPQXWKVTPF
+          ASC_ISSUER_ID: 260bbe43-bf7f-4203-bdb1-fe90cdf79def
         run: |
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/UstaDefteri.xcarchive" \
             -exportOptionsPlist ExportOptions.plist -exportPath "$RUNNER_TEMP/export" \
