@@ -2336,7 +2336,9 @@ function stokFromJob(oldItems,newItems,jobId,plate,note){
 const PLANS={deneme:'Deneme',aylik:'Aylık',yillik:'Yıllık',omur:'Süresiz'};
 const TRIAL_DAYS=30;
 // Ödeme şimdilik kapalı: fiyat/IBAN gösterilmez, süre WhatsApp üzerinden yönetici tarafından uzatılır
-const PAYMENTS=true;
+// Mağaza sürümü (App Store / Google Play kabuğu): uygulama içinde fiyat ve IBAN gösterilmez
+const STORE=(()=>{try{return !!window.UD_STORE||/UstaDefteri(IOS|Android)/.test(navigator.userAgent)||!!localStorage.getItem('ud.store')}catch(_){return false}})();
+const PAYMENTS=!STORE;
 if(!PAYMENTS){document.querySelectorAll('.pay-only').forEach(e=>e.hidden=true);document.querySelectorAll('details.free-ext').forEach(d=>{d.open=true;d.querySelector('summary').textContent='Süreyi uzat (ücretsiz)'})}
 function planOf(u){if(!u)return'';if(u.plan)return u.plan;return u.untilMs?'':'omur'}
 function planLabel(u){const p=planOf(u);return PLANS[p]||'Süreli'}
