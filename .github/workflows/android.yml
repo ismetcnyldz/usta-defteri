@@ -19,7 +19,7 @@ jobs:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then echo "::error::ANDROID_KEYSTORE_BASE64 / ANDROID_KEY_PASSWORD secret eksik"; exit 1; fi
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then echo "::warning::Imza anahtari yok - imzasiz deneme derlemesi"; exit 0; fi
           echo "$KS_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/upload.jks"
           ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$KS_PASS" 2>/dev/null | grep -i 'PrivateKeyEntry' | head -1 | cut -d, -f1)
           if [ -z "$ALIAS" ]; then echo "::error::Anahtar acilamadi (sifre ya da dosya hatali)"; exit 1; fi
