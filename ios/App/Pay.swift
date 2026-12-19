@@ -6,7 +6,7 @@ import RevenueCat
 final class Pay: NSObject, WKScriptMessageHandler {
     static let entitlement = "premium"
     /// RevenueCat herkese açık iOS anahtarı (appl_...). Gizli değildir.
-    static let apiKey = "RC_IOS_KEY"
+    static let apiKey = "appl_OjEPnWreRJIMRJWjOLWulnPtJLO"
     weak var web: WKWebView?
 
     override init() {

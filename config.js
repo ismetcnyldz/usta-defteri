@@ -7,3 +7,6 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "1081406284316",
   appId: "1:1081406284316:web:6c1e3f2fe9d7d792cff5d9"
 };
+
+// RevenueCat herkese açık SDK anahtarları (gizli değildir; mağaza aboneliği durumunu okumak için)
+window.UD_RC = { ios: 'appl_OjEPnWreRJIMRJWjOLWulnPtJLO', android: '' };
