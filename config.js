@@ -9,4 +9,4 @@ window.FIREBASE_CONFIG = {
 };
 
 // RevenueCat herkese açık SDK anahtarları (gizli değildir; mağaza aboneliği durumunu okumak için)
-window.UD_RC = { ios: 'appl_OjEPnWreRJIMRJWjOLWulnPtJLO', android: '' };
+window.UD_RC = { ios: 'appl_OjEPnWreRJIMRJWjOLWulnPtJLO', android: 'goog_BSgPFSKZxvnGyqKaAqkFiLmoaLi' };

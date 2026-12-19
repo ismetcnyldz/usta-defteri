@@ -9,7 +9,7 @@ android {
         targetSdk 36
         versionCode vc
         versionName "1.1"
-        buildConfigField "String", "RC_KEY", "\"${System.getenv('RC_ANDROID_KEY') ?: ''}\""
+        buildConfigField "String", "RC_KEY", "\"${System.getenv('RC_ANDROID_KEY') ?: 'goog_BSgPFSKZxvnGyqKaAqkFiLmoaLi'}\""
     }
     signingConfigs {
         release {
