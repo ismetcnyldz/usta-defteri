@@ -10,7 +10,7 @@ jobs:
       - run: pip install -q "pyjwt[crypto]"
       - name: Apple
         env:
-          MODE: oku
+          MODE: gonder
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: MPQXWKVTPF
           ASC_ISSUER_ID: 260bbe43-bf7f-4203-bdb1-fe90cdf79def
