@@ -29,13 +29,36 @@ final class Pay: NSObject, WKScriptMessageHandler {
         }
     }
 
+    /// Mağazadaki ürün kodları. RevenueCat paketi gelmezse ürünler doğrudan bunlarla istenir.
+    private static let productIds = ["aylik": "net.ustadefteri.aylik", "yillik": "net.ustadefteri.yillik"]
+    private static let maxTries = 4
+
+    /// Paketleri yükler. Önce RevenueCat teklifi, olmazsa doğrudan App Store ürünleri; ikisi de boşsa bekleyip yeniden dener.
+    private func load(attempt: Int = 1, completion: @escaping ([String: StoreProduct], Int) -> Void) {
+        Purchases.shared.getOfferings { [weak self] offerings, offerError in
+            var found: [String: StoreProduct] = [:]
+            if let m = offerings?.current?.monthly { found["aylik"] = m.storeProduct }
+            if let y = offerings?.current?.annual { found["yillik"] = y.storeProduct }
+            if found.count == Pay.productIds.count { completion(found, 0); return }
+            Purchases.shared.getProducts(Array(Pay.productIds.values)) { products in
+                for (plan, id) in Pay.productIds where found[plan] == nil {
+                    if let p = products.first(where: { $0.productIdentifier == id }) { found[plan] = p }
+                }
+                let code = (offerError as NSError?)?.code ?? 0
+                if !found.isEmpty || attempt >= Pay.maxTries { completion(found, code); return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(attempt) * 1.5) {
+                    guard let self else { return }
+                    self.load(attempt: attempt + 1, completion: completion)
+                }
+            }
+        }
+    }
+
     private func prices() {
         guard Purchases.isConfigured else { return }
-        Purchases.shared.getOfferings { [weak self] offerings, _ in
-            guard let o = offerings?.current else { return }
-            var p: [String: String] = [:]
-            if let m = o.monthly { p["aylik"] = m.storeProduct.localizedPriceString }
-            if let y = o.annual { p["yillik"] = y.storeProduct.localizedPriceString }
+        load { [weak self] products, _ in
+            guard !products.isEmpty else { return }
+            let p = products.mapValues { $0.localizedPriceString }
             if let d = try? JSONSerialization.data(withJSONObject: p), let s = String(data: d, encoding: .utf8) {
                 self?.js("window.udPrices&&window.udPrices(\(s))")
             }
@@ -43,13 +66,12 @@ final class Pay: NSObject, WKScriptMessageHandler {
     }
 
     private func buy(plan: String) {
-        Purchases.shared.getOfferings { [weak self] offerings, _ in
+        load { [weak self] products, code in
             guard let self else { return }
-            let o = offerings?.current
-            guard let pkg = plan == "yillik" ? o?.annual : o?.monthly else {
-                self.done(ok: false, error: "Abonelik paketleri yüklenemedi"); return
+            guard let product = products[plan == "yillik" ? "yillik" : "aylik"] else {
+                self.done(ok: false, error: "App Store'a ulaşılamadı. Biraz sonra tekrar deneyin (kod \(code))"); return
             }
-            Purchases.shared.purchase(package: pkg) { _, info, error, cancelled in
+            Purchases.shared.purchase(product: product) { _, info, error, cancelled in
                 if cancelled { self.done(ok: false, cancelled: true); return }
                 if error != nil { self.done(ok: false, error: "Satın alma tamamlanamadı"); return }
                 self.report(info)
