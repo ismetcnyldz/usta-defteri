@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 import RevenueCat
 
@@ -21,11 +22,26 @@ final class Pay: NSObject, WKScriptMessageHandler {
         if action == "prices" { prices(); return }
         guard Purchases.isConfigured else { done(ok: false, error: "Abonelik şu an kullanılamıyor"); return }
         guard let uid = m["uid"] as? String, !uid.isEmpty else { done(ok: false, error: "Önce giriş yapın"); return }
-        Purchases.shared.logIn(uid) { [weak self] _, _, error in
+        logIn(uid) { [weak self] error in
             guard let self else { return }
-            if error != nil { self.done(ok: false, error: "Bağlantı hatası, tekrar deneyin"); return }
-            if action == "buy" { self.buy(plan: m["plan"] as? String ?? "aylik") }
-            else if action == "restore" { self.restore() }
+            // Hesap eşleşmesi gecikirse satın almayı durdurma: satın alma bittikten sonra yeniden eşleştirilir.
+            if action == "buy" { self.buy(plan: m["plan"] as? String ?? "aylik", uid: uid, linked: error == nil) }
+            else if action == "restore" {
+                if let error { self.fail("Bağlantı kurulamadı", step: "L", error: error); return }
+                self.restore()
+            }
+        }
+    }
+
+    /// Abonelik hesabını eşleştirir; ağ hatasında bir kez daha dener.
+    private func logIn(_ uid: String, retry: Bool = true, completion: @escaping (Error?) -> Void) {
+        if Purchases.shared.appUserID == uid { completion(nil); return }
+        Purchases.shared.logIn(uid) { [weak self] _, _, error in
+            if error != nil && retry {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.logIn(uid, retry: false, completion: completion) }
+                return
+            }
+            completion(error)
         }
     }
 
@@ -65,23 +81,59 @@ final class Pay: NSObject, WKScriptMessageHandler {
         }
     }
 
-    private func buy(plan: String) {
+    private func buy(plan: String, uid: String, linked: Bool) {
         load { [weak self] products, code in
             guard let self else { return }
             guard let product = products[plan == "yillik" ? "yillik" : "aylik"] else {
-                self.done(ok: false, error: "App Store'a ulaşılamadı. Biraz sonra tekrar deneyin (kod \(code))"); return
+                self.fail("Abonelik paketi App Store'dan alınamadı", step: "P\(code)", error: nil); return
             }
-            Purchases.shared.purchase(product: product) { _, info, error, cancelled in
-                if cancelled { self.done(ok: false, cancelled: true); return }
-                if error != nil { self.done(ok: false, error: "Satın alma tamamlanamadı"); return }
-                self.report(info)
+            DispatchQueue.main.async { self.purchase(product, uid: uid, linked: linked) }
+        }
+    }
+
+    private func purchase(_ product: StoreProduct, uid: String, linked: Bool) {
+        var builder = PurchaseParams.Builder(product: product)
+        if #available(iOS 17.0, *), let scene = web?.window?.windowScene { builder = builder.with(confirmInScene: scene) }
+        Purchases.shared.purchase(builder.build()) { [weak self] _, info, error, cancelled in
+            guard let self else { return }
+            if cancelled { self.done(ok: false, cancelled: true); return }
+            if let error { self.fail("Satın alma tamamlanamadı", step: "S", error: error); return }
+            if linked { self.report(info); return }
+            self.logIn(uid) { _ in
+                Purchases.shared.syncPurchases { synced, _ in self.report(synced ?? info) }
             }
+        }
+    }
+
+    /// Hatayı kapanana kadar ekranda tutar; kod, sorunun nerede olduğunu gösterir.
+    private func fail(_ title: String, step: String, error: Error?) {
+        var parts = [step]
+        var detail = ""
+        if let e = error as NSError? {
+            parts.append("RC\(e.code)")
+            var under = e.userInfo[NSUnderlyingErrorKey] as? NSError
+            var depth = 0
+            while let u = under, depth < 3 {
+                parts.append("\(u.domain) \(u.code)")
+                under = u.userInfo[NSUnderlyingErrorKey] as? NSError
+                depth += 1
+            }
+            detail = e.localizedDescription
+        }
+        let message = "Biraz sonra tekrar deneyin. / Please try again.\n\n\(detail)\n\nKod / Code: \(parts.joined(separator: " · "))"
+        DispatchQueue.main.async {
+            self.done(ok: false, cancelled: true)      // düğmeleri yeniden aç
+            var top = self.web?.window?.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            let a = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: "Tamam", style: .default))
+            top?.present(a, animated: true)
         }
     }
 
     private func restore() {
         Purchases.shared.restorePurchases { [weak self] info, error in
-            if error != nil { self?.done(ok: false, error: "Geri yükleme yapılamadı"); return }
+            if let error { self?.fail("Geri yükleme yapılamadı", step: "R", error: error); return }
             self?.report(info)
         }
     }
